@@ -1,0 +1,13 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+main { max-width: 36rem; padding: 2rem 16px; text-align: center; }
+h1 { font-size: 1.6rem; margin: .5rem 0 1rem; }
+p { line-height: 1.5; }
+.url { font-family: ui-monospace, monospace; font-size: .85rem; opacity: .7; word-break: break-all; }
+button { font: inherit; font-weight: 600; padding: .6rem 1.4rem; border-radius: 999px; border: 0; color: white; cursor: pointer;
+  background: linear-gradient(120deg, #8b5cf6, #06b6d4); }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible { outline: 3px solid #06b6d4; outline-offset: 3px; }
+.small { font-size: .9rem; opacity: .75; }
+.problem { color: #b91c1c; }
+@media (prefers-color-scheme: dark) { .problem { color: #fca5a5; } }

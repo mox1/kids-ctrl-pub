@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The agent's platform-neutral half: local store, server link, policy sync, outbox and unblock requests.
+       The Windows service (KidsCtrl.Agent) plugs enforcement into it; the tests run it in WSL against a real server. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>KidsCtrl.Agent.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\KidsCtrl.Shared\KidsCtrl.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

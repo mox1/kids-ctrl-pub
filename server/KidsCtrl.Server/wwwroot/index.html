@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KidsCtrl</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Installable (Add to Home Screen): iPhones deliver web notifications only to sites added there. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="theme-color" content="#3f4bf2">
+</head>
+<body>
+  <!-- The sidebar (on a phone: the top bar, with the links as tabs along the bottom). The link for the page being looked
+       at is highlighted (aria-current). -->
+  <header id="topbar" class="rail hidden">
+    <h1 class="brand"><img src="kidsctrl-title.webp" alt="KidsCtrl"></h1>
+    <!-- The family's clock: the time, today's day ribbon and when downtime starts or ends. -->
+    <div class="clock">
+      <div id="sbClock" class="clock-time"></div>
+      <div id="clockDate" class="clock-date"></div>
+      <div id="clockRibbon"></div>
+      <div id="clockNext" class="clock-next"></div>
+    </div>
+    <nav class="mainnav" aria-label="Main">
+      <!-- Both views share most links; data-view="simple" or "advanced" marks what only one view shows. The Advanced
+           view lists the house rules (synced settings only) and the PCs in groups; on a phone the links are tabs along
+           the bottom: Today, Activity, House rules, Notifications, All PCs and Settings (wide-only links stay in the
+           sidebar). -->
+      <a id="navHome" class="navlink" href="#/">
+        <svg data-view="simple" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        <svg data-view="advanced" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zM7 12h5v5H7z"/></svg>
+        <span data-view="simple">Home</span><span data-view="advanced">Today</span>
+      </a>
+      <a id="navActivity" class="navlink" href="#/activity">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
+        <span>Activity</span>
+      </a>
+      <a id="navChats" class="navlink wide-only" href="#/chats">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 14H5.17L4 17.17V4h16v12z"/></svg>
+        <span>AI chats</span>
+      </a>
+      <a id="navHouse" class="navlink" href="#/house">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+        <span>House rules</span>
+      </a>
+      <div class="bell-wrap">
+        <button id="bellBtn" class="navlink bell" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" title="Notifications">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+          <span>Notifications</span>
+          <span id="bellCount" class="bell-count hidden"></span>
+        </button>
+        <div id="bellPanel" class="bell-panel hidden" role="dialog" aria-label="Notifications"></div>
+      </div>
+      <div class="navlabel wide-only sync-only" data-view="advanced">House rules, for all PCs</div>
+      <a id="navDowntime" class="navlink wide-only sync-only" href="#/house/downtime" data-view="advanced">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+        <span>Downtime</span>
+      </a>
+      <a id="navLimits" class="navlink wide-only sync-only" href="#/house/limits" data-view="advanced">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5-4-4V4h8v3.5l-4 4z"/></svg>
+        <span>Time limits</span>
+      </a>
+      <a id="navPrograms" class="navlink wide-only sync-only" href="#/house/programs" data-view="advanced">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z"/></svg>
+        <span>Programs</span>
+      </a>
+      <a id="navWebsites" class="navlink wide-only sync-only" href="#/house/websites" data-view="advanced">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.99 7.99 0 0 1 5.08 16zm2.95-8H5.08a7.99 7.99 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></svg>
+        <span>Websites</span>
+      </a>
+      <a id="navRules" class="navlink wide-only sync-only" href="#/house/rules" data-view="advanced">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+        <span>Rules</span>
+        <span id="rulesReview" class="nav-dot hidden" title="Programs kept blocked wait for your review"></span>
+      </a>
+      <div class="navlabel wide-only" data-view="advanced">PCs</div>
+      <div id="railPcs" class="railpcs" role="group" aria-label="PCs"></div>
+      <a id="navPcs" class="navlink" href="#/pcs" data-view="advanced">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20 3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h6v2H8v2h8v-2h-2v-2h6a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 13H4V5h16v11z"/></svg>
+        <span>All PCs</span>
+      </a>
+      <a id="navSettings" class="navlink" href="#/settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54A.48.48 0 0 0 13.92 2h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.72 8.47a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.07.63-.07.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>
+        <span>Settings</span>
+      </a>
+      <a id="navHelp" class="navlink wide-only" href="#/help">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 17h-2v-2h2v2zm2.07-7.75-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26A2 2 0 0 0 12 7a2 2 0 0 0-2 2H8a4 4 0 0 1 8 0c0 .88-.36 1.68-.93 2.25z"/></svg>
+        <span>Help</span>
+      </a>
+    </nav>
+    <!-- The server, PCs online, problems, who is signed in, the version. -->
+    <div id="statusbar" class="statusbar hidden">
+      <span id="sbServer" class="sb-item"></span>
+      <span id="sbPcs" class="sb-item"></span>
+      <span id="sbProblems" class="sb-problems"></span>
+      <span id="sbUser" class="sb-item"></span>
+      <span id="sbVersion" class="sb-item"></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- The View toggle, top right of every page: saved with the parent's account. -->
+    <div id="viewbar" class="viewbar hidden">
+      <span>View</span>
+      <div class="seg" role="group" aria-label="View">
+        <button id="viewSimple" type="button">Simple</button>
+        <button id="viewAdvanced" type="button">Advanced</button>
+      </div>
+    </div>
+    <div id="app">
+    <div class="center"><div class="muted">Loading…</div></div>
+    </div>
+  </main>
+
+
+  <!-- Getting started (a new parent's setup steps): drawn by app.js while it isn't done or hidden. -->
+  <div id="onb"></div>
+  <div id="toast" class="toast"></div>
+  <script src="help.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

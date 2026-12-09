@@ -1,0 +1,174 @@
+using System.Globalization;
+using System.Text;
+using KidsCtrl.Server;
+using KidsCtrl.Server.Storage;
+using KidsCtrl.Shared;
+
+const string Usage = """
+kidsctrl-server - the KidsCtrl family server
+
+  kidsctrl-server [run] [options]   Start the server (HTTPS; the parent's page is at https://<this host>:<port>/)
+  kidsctrl-server set-password [--user <name>]
+                                    Set a parent account's password, e.g. a forgotten one (asks twice; or pipe it
+                                    in). Signs that account out everywhere. The first account is made on the page.
+  kidsctrl-server fingerprint       Show the HTTPS key fingerprint
+  kidsctrl-server --version
+
+Options (each one can also be an environment variable, which wins over the command line: KIDSCTRL_DATA,
+KIDSCTRL_PORT, KIDSCTRL_CERT, KIDSCTRL_KEY, KIDSCTRL_DOWNLOADS, KIDSCTRL_PROXY (commas or spaces between proxies),
+KIDSCTRL_LOG, KIDSCTRL_CODE_LAB, KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA, KIDSCTRL_DIAG_API_KEY):
+  --data <dir>    Data folder: database, keys, certificate. Default: /var/lib/kidsctrl when run as root, else
+                  ~/.local/share/kidsctrl (on Windows %LOCALAPPDATA%\kidsctrl)
+  --port <n>      HTTPS port (default 8443)
+  --cert <file>   PEM certificate chain to use instead of the server's own (e.g. Let's Encrypt fullchain.pem).
+                  Without it, a certificate can be pasted on the page: Settings › HTTPS certificate
+  --key <file>    PEM private key for --cert
+  --downloads <dir>  Folder with the client downloads offered at /download (KidsCtrl-Setup-<version>.exe, the
+                  Firefox extension). Default: the "downloads" folder next to this program
+  --proxy <address or network>  A reverse proxy in front of the server (e.g. Cloudflare Tunnel's cloudflared,
+                  172.30.0.0/24): requests from it count as coming from the visitor it names (CF-Connecting-IP or
+                  X-Forwarded-For), for the sign-in limits and the log. Repeat for more than one
+  --log <file>    Write the log to this file as well as the console (a Windows service has no console). Near 4 MB
+                  it becomes <file>.1
+  --code-lab <url>  The Code Lab server, which runs the children's Python programs in gVisor sandboxes
+                  (codelab-server/README.md), with its token: http://kidsctrl:<token>@<host>:8000. Without it, Run
+                  tells the child to ask a parent
+  --use-hash-to-enrich-pgrm-data <true|false>  With "Use AI to categorize programs" on, the PCs read each program
+                  file to send its SHA-1 hash, which the AI gets too. Default false: no PC hashes anything
+  --diag-api-key <key>  The key for diag.kidsctrl.com. With it, Help › Report a problem sends the parent's report
+                  and the logs of the server and the PCs there. diag.kidsctrl.com emails them to KidsCtrl's makers.
+                  Without it, the Help page asks the parent to report the problem on GitHub. Use the variable:
+                  other accounts on this machine can see a command line
+""";
+
+// The same text and numbers everywhere: the Windows build carries ICU (for IANA time zone names), and would otherwise
+// follow the regional settings of its account.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+
+FileLog? logFile = null;
+// For build.sh builds: ", built 2026-10-15 14:03 UTC" after the version.
+var built = ApiVersion.BuildDate is { } buildDate ? $", built {buildDate:yyyy-MM-dd HH:mm} UTC" : "";
+try
+{
+    string? command = null, user = null;
+    var o = new ServerOptions
+    {
+        DataDir = Environment.UserName == "root" ? "/var/lib/kidsctrl"
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "kidsctrl"),
+    };
+    args = EnvironmentOptions.Apply(args, Environment.GetEnvironmentVariable);
+    for (int i = 0; i < args.Length; i++)
+    {
+        string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
+        switch (args[i])
+        {
+            case "-h" or "--help" or "help": Console.WriteLine(Usage); return 0;
+            case "--version" or "version": Console.WriteLine($"kidsctrl-server {ApiVersion.ProductVersion}{built} (API {ApiVersion.Current})"); return 0;
+            case "--data": o.DataDir = Path.GetFullPath(Value()); break;
+            case "--port": o.Port = int.TryParse(Value(), out var p) && p is > 0 and < 65536 ? p : throw new ArgumentException("--port must be 1-65535."); break;
+            case "--cert": o.CertPath = Path.GetFullPath(Value()); break;
+            case "--key": o.KeyPath = Path.GetFullPath(Value()); break;
+            case "--downloads": o.DownloadsDir = Path.GetFullPath(Value()); break;
+            case "--proxy": o.Proxies.Add(Proxies.Parse(Value())); break;
+            case "--log": o.LogFile = logFile = new FileLog(Path.GetFullPath(Value())); break;
+            case "--code-lab":
+                o.CodeLabUrl = Uri.TryCreate(Value(), UriKind.Absolute, out var lab) && lab.Scheme is "http" or "https" && lab.UserInfo.Contains(':')
+                    ? lab : throw new ArgumentException("--code-lab must look like http://kidsctrl:<token>@<host>:8000.");
+                break;
+            case "--use-hash-to-enrich-pgrm-data":
+                o.UseHashToEnrichPgrmData = bool.TryParse(Value(), out var hash) ? hash : throw new ArgumentException("--use-hash-to-enrich-pgrm-data must be true or false.");
+                break;
+            case "--diag-api-key": o.DiagApiKey = Value(); break;
+            case "--user": user = Value(); break;
+            case "run" or "set-password" or "fingerprint" when command is null: command = args[i]; break;
+            default: throw new ArgumentException($"Unknown argument '{args[i]}'. Run with --help.");
+        }
+    }
+
+    switch (command ?? "run")
+    {
+        case "set-password":
+        {
+            var store = new Store(ServerApp.OpenDatabase(o));
+            var accounts = store.ListParents();
+            if (accounts.Count == 0)
+                throw new ArgumentException($"This server ({o.DataDir}) has no account yet. Open the parent page (https://<this host>:{o.Port}/) to create the administrator.");
+            var account = user is null
+                ? accounts.Count == 1 ? accounts[0] : throw new ArgumentException($"Say whose password: --user {string.Join(" | --user ", accounts.Select(a => a.Username))}")
+                : store.GetParentByName(user) ?? throw new ArgumentException($"No account named '{user}'. Accounts: {string.Join(", ", accounts.Select(a => a.Username))}");
+            var pw = ReadPassword($"New password for {account.Username}: ");
+            if (pw.Length < AdminValidation.MinParentPassword) throw new ArgumentException($"Use at least {AdminValidation.MinParentPassword} characters.");
+            if (!Console.IsInputRedirected && ReadPassword("Again: ") != pw) throw new ArgumentException("The passwords don't match.");
+            store.SetParentPassword(account.Id, PasswordHash.Create(pw));
+            Console.WriteLine($"Password set for {account.Username} ({o.DataDir}). That account's sessions were signed out.");
+            return 0;
+        }
+        case "fingerprint":
+        {
+            var keys = ServerKeys.Load(o);
+            var cert = keys.TlsCertificate;
+            Console.WriteLine($"HTTPS key SHA-256: {Pairing.Fingerprint(keys.TlsKeyHash)}");
+            Console.WriteLine($"Certificate: {cert.Subject}, valid until {cert.NotAfter:yyyy-MM-dd}" +
+                (keys.SelfSigned ? " (from this server's own certificate authority)" : keys.Uploaded is not null ? " (from Settings › HTTPS certificate)" : ""));
+            return 0;
+        }
+        default:
+        {
+            var app = ServerApp.Build(o);
+            // On the console, in the --log file and in Settings › Server log.
+            var recentLog = app.Services.GetRequiredService<RecentLog>();
+            void Say(string line) { Console.WriteLine(line); logFile?.Line(line); recentLog.Line(line); }
+            var keys = app.Services.GetRequiredService<ServerKeys>();
+            var store = app.Services.GetRequiredService<Store>();
+            Say($"KidsCtrl server {ApiVersion.ProductVersion}{built}");
+            Say($"  Data      : {o.DataDir}");
+            Say($"  Parent page: https://{System.Net.Dns.GetHostName()}:{o.Port}/  (or this machine's IP address)");
+            Say($"  HTTPS key : {Pairing.Fingerprint(keys.TlsKeyHash)}{(keys.SelfSigned ? " (certificate from this server's own authority)" : "")}");
+            var tls = keys.TlsCertificate;
+            Say($"  Certificate: {tls.Subject}, issued by {tls.Issuer}, valid until {tls.NotAfter.ToUniversalTime():yyyy-MM-dd} UTC" +
+                (o.CertPath is { } certPath ? $" ({certPath})" : keys.Uploaded is not null ? " (from Settings › HTTPS certificate)" : ""));
+            if (tls.NotAfter.ToUniversalTime() < DateTime.UtcNow) Say("  WARNING   : that certificate has run out; browsers, PCs and proxies that check it will refuse it.");
+            if (keys.CaFingerprint is { } ca) Say($"  Authority : {ca} (trust it on a parent's device: Settings › Notifications)");
+            if (o.Proxies.Count > 0) Say($"  Proxies   : {string.Join(", ", o.Proxies)} (visitors' addresses from {Proxies.CfConnectingIp} / {Proxies.ForwardedFor})");
+            Say($"  Code Lab  : {app.Services.GetRequiredService<CodeLab>().StatusAsync(default).GetAwaiter().GetResult()}");
+            Say($"  Bug reports: {(string.IsNullOrWhiteSpace(o.DiagApiKey) ? "on GitHub (no --diag-api-key)" : "sent to " + Diagnostics.Endpoint.Host)}");
+            if (store.CountParents() == 0)
+                Say("  First run : open the parent page to create the administrator account.");
+            app.Run();
+            return 0;
+        }
+    }
+}
+catch (ArgumentException ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    logFile?.Line(ex.Message);
+    return 2;
+}
+// A log file can mean that nobody watches the console (a Windows service), so say there why the server ended.
+catch (Exception ex) when (logFile != null)
+{
+    logFile.Line($"The server stopped: {ex}");
+    throw;
+}
+finally
+{
+    logFile?.Dispose();
+}
+
+static string ReadPassword(string prompt)
+{
+    if (Console.IsInputRedirected) return Console.ReadLine() ?? "";
+    Console.Write(prompt);
+    var sb = new StringBuilder();
+    while (true)
+    {
+        var k = Console.ReadKey(intercept: true);
+        if (k.Key == ConsoleKey.Enter) break;
+        if (k.Key == ConsoleKey.Backspace) { if (sb.Length > 0) sb.Length--; continue; }
+        if (!char.IsControl(k.KeyChar)) sb.Append(k.KeyChar);
+    }
+    Console.WriteLine();
+    return sb.ToString();
+}

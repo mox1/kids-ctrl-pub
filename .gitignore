@@ -1,0 +1,66 @@
+bin/
+obj/
+dist/
+node_modules/
+tmp/
+*.user
+.vs/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*credentials*.json
+*serviceaccount*.json
+.aws/
+.gcloud/
+.ssh/
+*.pfx
+secrets/
+__pycache__/
+build/
+.next/
+coverage/
+*.min.js
+*.map
+*.log
+logs/
+.cache/
+.DS_Store
+.idea/
+.vscode/
+*.swp
+# Claude Code (Anthropic)
+.claude/
+*.local.json
+settings.local.json
+mcp.local.json
+
+# Cursor
+.cursor/
+.cursor-chat-history/
+
+# Aider
+.aider.input.history
+.aider.chat.history.md
+
+# Codex CLI (OpenAI)
+.codex/
+
+# OpenClaw / Hermes
+.openclaw/
+.hermes/
+
+# Continue
+.continue/
+
+# Windsurf
+.windsurf/
+
+# Zed AI
+.zed/ai/
+
+# Model output scratch files
+*.claude-output.md
+prompts/scratch/

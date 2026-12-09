@@ -1,0 +1,105 @@
+// description must be less than 250 characters for Firefox Add-ons, so we have to keep it short
+{
+  "manifest_version": 2,
+  "name": "KidsCtrl YouTube Guard",
+  "version": "0.11.1",
+  "icons": {
+    "48": "icon-48.png",
+    "96": "icon-96.png"
+  },
+  "description": "KidsCtrl parental control: the family's website blocks, categories and time limits, YouTube channel approvals, Shorts and Restricted Mode; for a child, the sites they open, their searches and the videos and songs they play go to their parents.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ytguard@kidsctrl.local",
+      "strict_min_version": "140.0",
+      "update_url": "https://kidsctrl.local/download/kidsctrl-ytguard-updates.json",
+      "data_collection_permissions": {
+        "required": [
+          "browsingActivity",
+          "searchTerms",
+          "websiteActivity"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "webRequest",
+    "webRequestBlocking",
+    "webNavigation",
+    "*://*.youtube.com/*",
+    "*://youtube.com/*",
+    "*://youtu.be/*",
+    "*://*.youtube-nocookie.com/*",
+    "nativeMessaging",
+    "idle",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "common.js",
+      "resolver.js",
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*",
+        "*://www.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "shorts.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://music.youtube.com/*"
+      ],
+      "js": [
+        "music.js"
+      ],
+      "css": [
+        "music.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*",
+        "*://music.youtube.com/*",
+        "*://www.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "watch.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    "blocked.html",
+    "blocked.js",
+    "blocked.css",
+    "ask-parent.svg",
+    "aichat.html",
+    "aichat.js",
+    "aichat.css",
+    "aichat.svg"
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

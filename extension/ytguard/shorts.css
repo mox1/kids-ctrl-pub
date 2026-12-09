@@ -1,0 +1,36 @@
+/* KidsCtrl YouTube Guard: with "Block Shorts" on, Shorts aren't shown at all, not just refused when opened.
+ * Declared in the manifest, so YouTube's content security policy doesn't apply; it only takes effect while the content
+ * script marks the page with data-kidsctrl-shorts="hide". Only single items and Shorts shelves are hidden, never the
+ * containers around them, so the rest of a page stays as YouTube drew it. Navigation to /shorts/ stays blocked by the
+ * background page as a fallback for anything these selectors miss. */
+
+/* Shelves of Shorts: home page, search results, the watch page's side column, subscriptions. */
+html[data-kidsctrl-shorts="hide"] ytd-reel-shelf-renderer,
+html[data-kidsctrl-shorts="hide"] ytd-rich-shelf-renderer[is-shorts],
+html[data-kidsctrl-shorts="hide"] ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+html[data-kidsctrl-shorts="hide"] ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model),
+html[data-kidsctrl-shorts="hide"] ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model-v2),
+html[data-kidsctrl-shorts="hide"] grid-shelf-view-model:has(ytm-shorts-lockup-view-model),
+html[data-kidsctrl-shorts="hide"] grid-shelf-view-model:has(ytm-shorts-lockup-view-model-v2),
+html[data-kidsctrl-shorts="hide"] ytd-item-section-renderer:has(> #contents > ytd-reel-shelf-renderer:only-child),
+html[data-kidsctrl-shorts="hide"] ytm-reel-shelf-renderer,
+
+/* Single Shorts among other videos: any item that links to /shorts/. */
+html[data-kidsctrl-shorts="hide"] ytm-shorts-lockup-view-model,
+html[data-kidsctrl-shorts="hide"] ytm-shorts-lockup-view-model-v2,
+html[data-kidsctrl-shorts="hide"] ytd-rich-item-renderer:has(a[href^="/shorts/"]),
+html[data-kidsctrl-shorts="hide"] ytd-video-renderer:has(a[href^="/shorts/"]),
+html[data-kidsctrl-shorts="hide"] ytd-grid-video-renderer:has(a[href^="/shorts/"]),
+html[data-kidsctrl-shorts="hide"] ytd-compact-video-renderer:has(a[href^="/shorts/"]),
+html[data-kidsctrl-shorts="hide"] ytd-playlist-video-renderer:has(a[href^="/shorts/"]),
+html[data-kidsctrl-shorts="hide"] ytm-video-with-context-renderer:has(a[href^="/shorts/"]),
+
+/* The way in: the "Shorts" entry in the side menu (full and narrow), a channel's Shorts tab, the phone site's tab bar. */
+html[data-kidsctrl-shorts="hide"] ytd-guide-entry-renderer:has(a[href^="/shorts"]),
+html[data-kidsctrl-shorts="hide"] ytd-guide-entry-renderer:has(a[title="Shorts"]),
+html[data-kidsctrl-shorts="hide"] ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+html[data-kidsctrl-shorts="hide"] ytd-mini-guide-entry-renderer:has(a[href^="/shorts"]),
+html[data-kidsctrl-shorts="hide"] yt-tab-shape[tab-title="Shorts"],
+html[data-kidsctrl-shorts="hide"] ytm-pivot-bar-item-renderer:has(.pivot-shorts) {
+  display: none !important;
+}

@@ -1,0 +1,64 @@
+# KidsCtrl server @VERSION@ behind a Cloudflare Tunnel. From the unpacked package folder:
+#   cp .env.example .env      (then put the tunnel's token in it)
+#   docker compose up -d --build
+# README.md in this folder has the short version; DEPLOY.md in the repository the Cloudflare settings.
+
+# Fixed, so the data volume keeps its name (kidsctrl_kidsctrl-data) whatever this folder is called: a new package
+# unpacked somewhere else finds the same family, PCs and keys.
+name: kidsctrl
+
+x-logging: &logging           # keeps the logs from filling the disk
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  kidsctrl:
+    build: .
+    image: kidsctrl-server:@VERSION@
+    container_name: kidsctrl
+    hostname: kidsctrl
+    restart: unless-stopped
+    # The server's options (kidsctrl-server --help): KIDSCTRL_<OPTION> is --<option>, and wins over the command line.
+    environment:
+      KIDSCTRL_PORT: "8443"
+      # The tunnel's address on the network below, so the sign-in limits count each visitor, not the tunnel.
+      KIDSCTRL_PROXY: 172.30.0.0/24
+      # An HTTPS certificate from files instead of one pasted on the page (Server settings > HTTPS certificate):
+      # KIDSCTRL_CERT: /certs/origin.pem
+      # KIDSCTRL_KEY: /certs/origin-key.pem
+      TZ: ${TZ:-UTC}
+      # Troubleshooting TLS only (noisy): every connection and its TLS version.
+      # Logging__LogLevel__Microsoft.AspNetCore.Server.Kestrel: Debug
+      # The Code Lab server, which runs the children's Python programs in gVisor sandboxes: set it in .env.
+      KIDSCTRL_CODE_LAB: ${KIDSCTRL_CODE_LAB:-}
+      # Help > Report a problem sends the report with the logs to diag.kidsctrl.com: set the key in .env.
+      KIDSCTRL_DIAG_API_KEY: ${KIDSCTRL_DIAG_API_KEY:-}
+      # With "Use AI to categorize programs" on, the PCs hash their program files for the AI (default false).
+      # KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA: "false"
+    volumes:
+      - kidsctrl-data:/var/lib/kidsctrl
+      # - ./certs:/certs:ro    # with KIDSCTRL_CERT/KIDSCTRL_KEY above; the key file must be readable by user 1654
+    networks: [kidsctrl]
+    logging: *logging
+    # No "ports:" on purpose: only the tunnel reaches the server. Without a tunnel (home network only), remove the
+    # cloudflared service and KIDSCTRL_PROXY above, and publish the port:
+    # ports: ["8443:8443"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest   # better a release tag, updated on purpose: github.com/cloudflare/cloudflared/releases
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--loglevel", "info", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?put the Cloudflare Tunnel token in .env (see .env.example)}
+    networks: [kidsctrl]
+    depends_on: [kidsctrl]
+    logging: *logging
+
+networks:
+  kidsctrl:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24   # must be unused on this host; KIDSCTRL_PROXY above names it
+
+volumes:
+  kidsctrl-data:

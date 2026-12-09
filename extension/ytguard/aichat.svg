@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- AI-Chat's icon (the desktop shortcut, the taskbar pin and the chat page): a speech bubble with a friendly robot
+       face and a sparkle. ai-chat.ico holds it as PNGs of 16 to 256 px (rendered in headless Chromium). -->
+  <defs>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <path d="M68 30h120a48 48 0 0 1 48 48v74a48 48 0 0 1-48 48h-78l-52 40 10-42a48 48 0 0 1-48-46V78a48 48 0 0 1 48-48z" fill="url(#bubble)"/>
+  <rect x="58" y="70" width="140" height="102" rx="40" fill="#ffffff"/>
+  <circle cx="100" cy="112" r="17" fill="#1e1b4b"/>
+  <circle cx="156" cy="112" r="17" fill="#1e1b4b"/>
+  <circle cx="106" cy="106" r="6" fill="#ffffff"/>
+  <circle cx="162" cy="106" r="6" fill="#ffffff"/>
+  <path d="M104 144q24 18 48 0" fill="none" stroke="#1e1b4b" stroke-width="10" stroke-linecap="round"/>
+  <path d="M214 4l9 23 23 9-23 9-9 23-9-23-23-9 23-9z" fill="#facc15" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>
+</svg>

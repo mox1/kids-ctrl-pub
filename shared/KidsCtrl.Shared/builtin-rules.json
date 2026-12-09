@@ -1,0 +1,278 @@
+// KidsCtrl's built-in rules. This file is compiled into kidsctrl-agent.exe (and the server) as an embedded resource;
+// it is never sent to the PC, shown on the parent's page or read from disk. See BuiltInRules.cs.
+//
+// "allow": what Windows needs to work. It applies to every child account in both modes (newly installed programs
+// blocked or allowed), before the parent's publisher rules (signer, issuer) and the default. Only a parent's rule on
+// the program itself (name, path or package) or a built-in utility switch below beats it.
+//   A rule matches when ALL of its conditions hold; within one condition, any listed value is enough:
+//     paths      full-path wildcards (* and ?, case-insensitive)
+//     signers    verified signature whose certificate matches (same forms as a signer rule, e.g. "O=Microsoft Corporation";
+//                "*" is any valid signature)
+//     packages   package family names (wildcards allowed)
+//     names      the file name AND its OriginalFileName (when it has one) must match, so a renamed copy of another
+//                program doesn't pass. With "originalFileNameRequired" the file must have an OriginalFileName, so a
+//                renamed program that has none doesn't pass either
+//     adminOnlyFolder  the file is in a folder only administrators can change (Program Files or Windows, minus the
+//                Windows subfolders standard users can write to, like C:\Windows\Temp)
+//   "installs": true makes an installer the rule allows start an install, as if a parent had allowed it: what it
+//   starts and installs runs too (see InstallWatch.cs in the agent).
+//   Publisher alone is never enough: Microsoft also signs games (Minecraft, Solitaire, the Xbox app), so every
+//   Microsoft rule is tied to Windows' own folders or packages.
+//
+// "kidsctrl": KidsCtrl itself (the service, the tray and downtime screen, Firefox's native-messaging host, the
+// installer and the copy of the agent it unpacks). Always allowed, for every account, before any other rule: not even a
+// parent's block rule or a utility switch closes it, and the parent's page can't change it. Same conditions as "allow".
+// Outside its install folder a file must have an OriginalFileName (KidsCtrl's say kidsctrl-agent.dll, kidsctrl-tray.dll,
+// KidsCtrl-Setup.dll), so renaming another program to kidsctrl-tray.exe doesn't pass.
+//
+// "utilities": programs a child could use to get around KidsCtrl. The parent's page lists them under Settings >
+// Built-in utilities with a checkbox each (checked = blocked); "blockByDefault" is the setting a new PC starts with.
+// A checked utility is blocked for child accounts before any other rule. It matches on the file name or the
+// OriginalFileName (so a renamed copy is caught too), or on the package family name. A utility with a "userPolicy"
+// isn't closed at all: a checked one sets that Windows policy value (a DWORD under HKEY_CURRENT_USER) in each child
+// account instead, and Windows itself refuses it there (see UserPolicies.cs in the agent).
+//
+// "websites": websites that always open in every browser KidsCtrl manages, whatever the parent's website settings say:
+// on the blocked list, "Block all websites, except the ones I allow", or in a blocked category. Each domain covers its
+// subdomains. Like "allow" they aren't shown on the parent's page and the parent can't block them. The family's own
+// server is always one of them too, under the address the PC uses for it (and the name the parent gave it): the PC
+// adds that itself, so it isn't listed here. See BuiltInRules.AlwaysAllowedSites.
+//
+// Made from a survey of a fresh Windows 11 25H2 install (build 26200) with the agent's own scanner:
+//   kidsctrl-agent scan --dry-run --everywhere --inventory inventory.json
+// The dry run lists what these rules don't cover as the initial policy it would create.
+{
+  "allow": [
+    {
+      "id": "windows",
+      "description": "Windows",
+      "paths": [ "C:\\Windows\\*" ],
+      "signers": [ "O=Microsoft Corporation" ],
+      "adminOnlyFolder": true
+    },
+    {
+      "id": "windowsProgramFiles",
+      "description": "Windows components in Program Files",
+      "paths": [
+        "C:\\Program Files\\Windows *\\*",               "C:\\Program Files (x86)\\Windows *\\*",
+        "C:\\Program Files\\WindowsPowerShell\\*",       "C:\\Program Files (x86)\\WindowsPowerShell\\*",
+        "C:\\Program Files\\Internet Explorer\\*",       "C:\\Program Files (x86)\\Internet Explorer\\*",
+        "C:\\Program Files\\Common Files\\Microsoft Shared\\*", "C:\\Program Files (x86)\\Common Files\\Microsoft Shared\\*"
+      ],
+      "signers": [ "O=Microsoft Corporation" ],
+      "adminOnlyFolder": true
+    },
+    {
+      // Parts of Windows that Windows Update installs into Program Files later on, or that games' installers bring along
+      // (GameInput, the controller and keyboard input that games use, arrived on the test PC with the Epic Games
+      // installer): the update health and PC Health Check tools, Windows Update's repair helper (rempl) and GameInput.
+      "id": "windowsUpdateComponents",
+      "description": "Windows components that Windows Update installs",
+      "paths": [
+        "C:\\Program Files\\Microsoft Update Health Tools\\*", "C:\\Program Files (x86)\\Microsoft Update Health Tools\\*",
+        "C:\\Program Files\\PCHealthCheck\\*",            "C:\\Program Files\\rempl\\*",
+        "C:\\Program Files\\Microsoft GameInput\\*",      "C:\\Program Files (x86)\\Microsoft GameInput\\*"
+      ],
+      "signers": [ "O=Microsoft Corporation" ],
+      "adminOnlyFolder": true
+    },
+    {
+      // Microsoft Defender's engine updates itself into ProgramData, which only the system can write to here.
+      "id": "defender",
+      "description": "Microsoft Defender",
+      "paths": [ "C:\\ProgramData\\Microsoft\\Windows Defender\\*" ],
+      "signers": [ "O=Microsoft Corporation" ]
+    },
+    {
+      // Edge, its updater, the WebView2 runtime (EdgeWebView) that Windows features and many apps use, and Copilot.
+      "id": "edge",
+      "description": "Microsoft Edge, WebView2 and Copilot",
+      "paths": [
+        "C:\\Program Files (x86)\\Microsoft\\Edge*\\*",    "C:\\Program Files\\Microsoft\\Edge*\\*",
+        "C:\\Program Files (x86)\\Microsoft\\Copilot\\*",  "C:\\Program Files\\Microsoft\\Copilot\\*"
+      ],
+      "signers": [ "O=Microsoft Corporation" ],
+      "adminOnlyFolder": true
+    },
+    {
+      // OneDrive installs per user, in a folder the child can write to: the names keep a copied Microsoft-signed game
+      // out (its OriginalFileName gives it away). No OriginalFileName required: OneDrive 26's OneDrive.WinUI.exe has none
+      // (2026-11-04, the user's choice), so a Microsoft-signed file without one, renamed to OneDrive*.exe, would pass.
+      "id": "oneDrive",
+      "description": "OneDrive",
+      "paths": [
+        "C:\\Users\\*\\AppData\\Local\\Microsoft\\OneDrive\\*",
+        "C:\\Program Files\\Microsoft OneDrive\\*", "C:\\Program Files (x86)\\Microsoft OneDrive\\*"
+      ],
+      "signers": [ "O=Microsoft Corporation" ],
+      "names": [ "OneDrive*.exe", "FileCoAuth.exe", "FileSync*.exe", "Microsoft.SharePoint*.exe" ]
+    },
+    {
+      // Audio, graphics, touchpad and printer helpers that drivers install. They are signed by the hardware maker,
+      // not Microsoft, but only Windows' driver installer can write here.
+      "id": "drivers",
+      "description": "Hardware driver helpers",
+      "paths": [ "C:\\Windows\\System32\\DriverStore\\*", "C:\\Windows\\System32\\spool\\drivers\\*" ],
+      "adminOnlyFolder": true
+    },
+    {
+      // The redistributables Steam's games share (Visual C++, DirectX, .NET, PhysX, ...), which Steam runs before a game
+      // first starts. Any valid signature (the user's choice, 2026-11-05), although Steam lets every user write to its
+      // folder: a signed program a child copies in here runs too. Each one counts as an installer the parent allowed, so
+      // the copies it runs from Temp (vcredist's .cr\ and .be\) run with it.
+      "id": "steamworksShared",
+      "description": "Steam's shared redistributables",
+      "paths": [ "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Steamworks Shared\\*" ],
+      "signers": [ "*" ],
+      "installs": true
+    },
+    {
+      // The Windows package publisher ID: Start menu, Search, Settings, lock screen, Widgets, Phone Link helpers, ...
+      "id": "windowsSystemApps",
+      "description": "Windows system apps",
+      "packages": [ "*_cw5n1h2txyewy" ]
+    },
+    {
+      // Store apps that come with Windows. Microsoft's Store publisher ID (_8wekyb3d8bbwe) is never wildcarded on its
+      // own: Minecraft, Solitaire and the Xbox app share it. Left out on purpose, so they get normal visible rules from
+      // the first scan: Solitaire (Microsoft.MicrosoftSolitaireCollection), the Xbox app (Microsoft.GamingApp),
+      // Outlook, Teams, To Do, Microsoft 365, Clipchamp and Power Automate.
+      "id": "windowsApps",
+      "description": "Apps that come with Windows",
+      "packages": [
+        // Calculator, Notepad, Photos, Camera, Clock, Sound Recorder, Store, Terminal, Feedback Hub, App Runtime, ...
+        "Microsoft.Windows*_8wekyb3d8bbwe",
+        "Microsoft.Paint_8wekyb3d8bbwe",
+        "Microsoft.ScreenSketch_8wekyb3d8bbwe",
+        "Microsoft.ZuneMusic_8wekyb3d8bbwe",
+        "Microsoft.ZuneVideo_8wekyb3d8bbwe",
+        "Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe",
+        "Microsoft.SecHealthUI_8wekyb3d8bbwe",
+        "Microsoft.StorePurchaseApp_8wekyb3d8bbwe",
+        "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe",
+        "Microsoft.WidgetsPlatformRuntime_8wekyb3d8bbwe",
+        "Microsoft.GetHelp_8wekyb3d8bbwe",
+        "Microsoft.AsyncTextService_8wekyb3d8bbwe",
+        "Microsoft.ECApp_8wekyb3d8bbwe",
+        "NcsiUwpApp_8wekyb3d8bbwe",
+        "Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe",
+        "Microsoft.MicrosoftEdgeDevToolsClient_8wekyb3d8bbwe",
+        "Microsoft.ApplicationCompatibilityEnhancements_8wekyb3d8bbwe",
+        // Image and video codecs, and the frameworks apps are built on (no programs of their own).
+        "Microsoft.*ImageExtension_8wekyb3d8bbwe",
+        "Microsoft.*VideoExtension*_8wekyb3d8bbwe",
+        "Microsoft.WebMediaExtensions_8wekyb3d8bbwe",
+        "Microsoft.VCLibs*_8wekyb3d8bbwe",
+        "Microsoft.UI.Xaml*_8wekyb3d8bbwe",
+        "Microsoft.NET.Native*_8wekyb3d8bbwe",
+        // The Windows App SDK runtime's helpers (DDLM, Main, Singleton): Microsoft.WinAppRuntime.* and
+        // MicrosoftCorporationII.WinAppRuntime.*. Microsoft.Windows* above covers Microsoft.WindowsAppRuntime.*.
+        "*WinAppRuntime*_8wekyb3d8bbwe",
+        // Assistants and information.
+        "Microsoft.Copilot_8wekyb3d8bbwe",
+        "Microsoft.BingNews_8wekyb3d8bbwe",
+        "Microsoft.BingWeather_8wekyb3d8bbwe",
+        "Microsoft.BingSearch_8wekyb3d8bbwe",
+        "Microsoft.YourPhone_8wekyb3d8bbwe",
+        "MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe",
+        // Xbox helpers that aren't games: Game Bar (Win+G), sign-in and overlays.
+        "Microsoft.XboxGamingOverlay_8wekyb3d8bbwe",
+        "Microsoft.XboxIdentityProvider_8wekyb3d8bbwe",
+        "Microsoft.XboxSpeechToTextOverlay_8wekyb3d8bbwe",
+        "Microsoft.Xbox.TCUI_8wekyb3d8bbwe"
+      ]
+    }
+  ],
+
+  "kidsctrl": [
+    {
+      // The installed program: a folder only administrators can change.
+      "id": "kidsctrlInstalled",
+      "description": "KidsCtrl",
+      "paths": [ "C:\\Program Files\\KidsCtrl\\*" ],
+      "adminOnlyFolder": true
+    },
+    {
+      // KidsCtrl's programs anywhere else: KidsCtrl-Setup.exe in Downloads (the server names it "KidsCtrl-Setup (server
+      // ..., port ...).exe"), the agent it unpacks into the temp folder, and a copy run from a folder by hand. Only
+      // with KidsCtrl's own signature (the same names as UpdateSignature.Publishers): a child can copy the names.
+      "id": "kidsctrlFiles",
+      "description": "KidsCtrl",
+      "paths": [ "*\\kidsctrl-agent.exe", "*\\kidsctrl-tray.exe", "*\\KidsCtrl-Setup*.exe" ],
+      "names": [ "kidsctrl-agent.exe", "kidsctrl-agent.dll", "kidsctrl-tray.exe", "kidsctrl-tray.dll", "KidsCtrl-Setup*.exe", "KidsCtrl-Setup.dll" ],
+      "originalFileNameRequired": true,
+      "signers": [ "CN=James Tyra, O=James Tyra, L=Blaine, S=mn, C=US" ]
+    }
+  ],
+
+  "utilities": [
+    {
+      "id": "commandPrompt",
+      "label": "Command Prompt",
+      // Windows' "Prevent access to the command prompt" with script processing left on (DisableCMD = 2): an interactive
+      // prompt (also cmd /k) says "The command prompt has been disabled by your administrator", while `cmd /c` and
+      // batch files still run, so the programs that use them in the background keep working. Closing cmd.exe broke those.
+      "description": "Windows' own setting turns off the Command Prompt window (cmd.exe) for the child. Programs can still run commands and batch files in the background.",
+      "blockByDefault": true,
+      "userPolicy": { "key": "Software\\Policies\\Microsoft\\Windows\\System", "value": "DisableCMD", "data": 2 }
+    },
+    {
+      "id": "powerShell",
+      "label": "PowerShell",
+      "description": "Windows PowerShell, PowerShell ISE and PowerShell 7: run scripts that can do almost anything the child's account can.",
+      "blockByDefault": true,
+      "names": [ "powershell.exe", "powershell_ise.exe", "pwsh.exe" ]
+    },
+    {
+      "id": "registryEditor",
+      "label": "Registry Editor",
+      "description": "regedit and reg.exe: change Windows and app settings directly.",
+      "blockByDefault": true,
+      "names": [ "regedit.exe", "regedt32.exe", "reg.exe" ]
+    },
+    {
+      "id": "scriptHosts",
+      "label": "Script hosts",
+      "description": "Windows Script Host (wscript, cscript) and HTML applications (mshta): run VBScript and JScript files.",
+      "blockByDefault": true,
+      "names": [ "wscript.exe", "cscript.exe", "mshta.exe" ]
+    },
+    {
+      "id": "managementConsoles",
+      "label": "Management consoles",
+      "description": "mmc.exe: Computer Management, Services, Event Viewer, Task Scheduler, Group Policy and other admin tools.",
+      "blockByDefault": true,
+      "names": [ "mmc.exe" ]
+    },
+    {
+      "id": "linux",
+      "label": "Linux (WSL)",
+      "description": "Windows Subsystem for Linux and Linux distributions: Linux programs run where KidsCtrl can't see them.",
+      "blockByDefault": true,
+      "names": [ "wsl.exe", "wslg.exe", "wslhost.exe", "bash.exe" ],
+      "packages": [ "MicrosoftCorporationII.WindowsSubsystemForLinux_8wekyb3d8bbwe", "CanonicalGroupLimited.*" ]
+    },
+    {
+      "id": "sandbox",
+      "label": "Windows Sandbox and virtual machines",
+      "description": "Programs inside a sandbox or virtual machine run where KidsCtrl can't see them.",
+      "blockByDefault": true,
+      "names": [ "WindowsSandbox*.exe", "vmconnect.exe" ],
+      "packages": [ "MicrosoftWindows.WindowsSandbox_cw5n1h2txyewy" ]
+    },
+    {
+      "id": "buildTools",
+      "label": ".NET build tools",
+      "description": "MSBuild, the C#/VB/JScript compilers and InstallUtil that come with Windows: can build and run new programs.",
+      "blockByDefault": true,
+      "names": [ "MSBuild.exe", "csc.exe", "vbc.exe", "jsc.exe", "InstallUtil.exe", "RegAsm.exe", "RegSvcs.exe" ]
+    }
+  ],
+  "websites": [
+    {
+      "id": "microsoft",
+      "description": "Microsoft: Windows' own help, downloads and account pages",
+      "domains": [ "microsoft.com" ]
+    }
+  ]
+}

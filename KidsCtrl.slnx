@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/shared/">
+    <Project Path="shared/KidsCtrl.Shared/KidsCtrl.Shared.csproj" />
+  </Folder>
+  <Folder Name="/server/">
+    <Project Path="server/KidsCtrl.Server/KidsCtrl.Server.csproj" />
+  </Folder>
+  <Folder Name="/client/">
+    <Project Path="client/KidsCtrl.Agent.Core/KidsCtrl.Agent.Core.csproj" />
+    <Project Path="client/KidsCtrl.Agent/KidsCtrl.Agent.csproj" />
+    <Project Path="client/KidsCtrl.Tray/KidsCtrl.Tray.csproj" />
+    <Project Path="client/KidsCtrl.Setup/KidsCtrl.Setup.csproj" />
+  </Folder>
+</Solution>

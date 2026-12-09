@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- kidsctrl-tray.exe: the per-user helper. Shows the tray icon, block cards ("Ask parents to unblock"), the
+       downtime screen and the setup wizard. The service starts it in every signed-in session; KidsCtrl-Setup.exe
+       starts the wizard from the folder it unpacked the client into. Its windows are plain Win32 (Ui.cs), because
+       Windows Forms cannot be trimmed. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>kidsctrl-tray</AssemblyName>
+    <RootNamespace>KidsCtrl.Tray</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <!-- Trimmed: only the parts of .NET that it uses go into the program ("partial": .NET's own assemblies; KidsCtrl's
+         are kept whole). build.sh with its runner option compiles it with Native AOT instead, on a GitHub runner.
+         Both need what AOT needs: source-generated COM (AudioMuter, TaskbarWindows; its generated code is unsafe) and
+         JSON only for the types in KcJson's source-generated context, so both builds behave the same. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The KidsCtrl logo, as the program's icon in Explorer and the taskbar. -->
+    <ApplicationIcon>..\Common\kidsctrl.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.Drawing" />
+    <!-- The taskbar-window sampler: the tray sends its samples; "kidsctrl-agent windows" prints them for testing. -->
+    <Compile Include="..\Common\TaskbarWindows.cs" Link="TaskbarWindows.cs" />
+    <!-- The same logo for the tray icon and the setup wizard (TrayIcon). -->
+    <EmbeddedResource Include="..\Common\kidsctrl.ico" LogicalName="kidsctrl.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\KidsCtrl.Shared\KidsCtrl.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

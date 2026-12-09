@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Ask a parent</title>
+  <link rel="stylesheet" href="approve.css">
+</head>
+<body>
+  <main>
+    <h1>Ask a parent</h1>
+    <img id="thumb" alt="">
+    <p class="title" id="title"></p>
+    <p class="channel">Channel: <strong id="channel"></strong></p>
+
+    <div id="state" class="state hidden" role="status"></div>
+
+    <section id="askBox">
+      <label for="note">Why do you want to watch it? <span class="muted">(optional)</span></label>
+      <textarea id="note" rows="2" maxlength="500"></textarea>
+      <div class="actions">
+        <button id="askVideo">Ask for this video</button>
+        <button id="askChannel" class="secondary">Ask for the whole channel</button>
+      </div>
+    </section>
+
+    <details id="parentBox" class="hidden">
+      <summary>I'm a parent: allow it now</summary>
+      <label for="password">Parent password</label>
+      <input id="password" type="password" autocomplete="off">
+      <div class="actions">
+        <button id="allowVideo">Allow this video</button>
+        <button id="allowChannel" class="secondary">Allow the whole channel</button>
+      </div>
+    </details>
+
+    <p id="status" role="status"></p>
+    <div class="actions end"><button id="close" class="secondary">Close</button></div>
+  </main>
+  <script src="approve.js"></script>
+</body>
+</html>

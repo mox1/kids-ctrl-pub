@@ -1,0 +1,22 @@
+<Project>
+  <!-- Shared by every project in the repository. -->
+  <PropertyGroup>
+    <Version>0.37.6</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Company>KidsCtrl</Company>
+    <Product>KidsCtrl</Product>
+    <!-- No source-control metadata in the build (the build doesn't need to read .git). -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- BuildDate: when build.sh built it (UTC, "2026-10-15 14:03:12Z"), the same for every project. It goes into each
+         program (ApiVersion.BuildDate: About this server, the tray's About KidsCtrl) and its Windows Product version.
+         Other builds (dotnet build/test) have none, so they stay incremental. -->
+    <InformationalVersion Condition="'$(BuildDate)' != ''">$(Version) (built $(BuildDate))</InformationalVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildDate)' != ''">
+    <AssemblyMetadata Include="BuildDate" Value="$(BuildDate)" />
+  </ItemGroup>
+</Project>

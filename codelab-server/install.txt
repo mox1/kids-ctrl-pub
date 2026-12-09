@@ -1,0 +1,57 @@
+KidsCtrl Code Lab server: the systemd service
+=============================================
+
+The service file is kidsctrl-codelab.service in this folder. It starts the Code Lab server at boot, and it starts the
+server again after a crash.
+
+The easy way
+------------
+In this folder, run:
+
+    sudo sh install.sh
+
+The script does everything below, and it also builds the files that the service needs.
+
+The service by hand
+-------------------
+Before you start, run install.sh once. The service needs the files that install.sh makes:
+/opt/kidsctrl-codelab, /var/lib/kidsctrl-codelab, /etc/kidsctrl-codelab.env and gVisor (runsc).
+
+1. Copy the service file to systemd:
+
+    sudo install -m 644 kidsctrl-codelab.service /etc/systemd/system/
+
+2. Tell systemd that the file changed:
+
+    sudo systemctl daemon-reload
+
+3. Start the service now and at each boot:
+
+    sudo systemctl enable --now kidsctrl-codelab
+
+4. Make sure that the service runs. The first log line names the gVisor (runsc) version:
+
+    systemctl status kidsctrl-codelab
+    journalctl -u kidsctrl-codelab -n 20
+
+Useful commands
+---------------
+Make sure that the service starts at boot (it shows "enabled"):
+
+    systemctl is-enabled kidsctrl-codelab
+
+Restart the service after a change to /etc/kidsctrl-codelab.env:
+
+    sudo systemctl restart kidsctrl-codelab
+
+Follow the log:
+
+    journalctl -u kidsctrl-codelab -f
+
+Run the checks with real sandboxes:
+
+    sudo python3 /opt/kidsctrl-codelab/test.py --live
+
+Stop the service, and do not start it at boot:
+
+    sudo systemctl disable --now kidsctrl-codelab

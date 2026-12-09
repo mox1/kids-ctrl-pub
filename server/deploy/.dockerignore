@@ -1,0 +1,6 @@
+# Only what the image holds: the Linux server, its SQLite library and the client downloads.
+*
+!kidsctrl-server
+!libe_sqlite3.so
+!downloads
+!downloads/**

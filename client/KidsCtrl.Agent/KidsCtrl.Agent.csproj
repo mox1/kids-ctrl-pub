@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- kidsctrl-agent.exe: the Windows service (run by the Service Control Manager with the "service" argument)
+       and the command line (install, register, status, and the offline test commands). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>kidsctrl-agent</AssemblyName>
+    <RootNamespace>KidsCtrl.Agent</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Native libraries (SQLite) stay next to the exe in the admin-only install folder. Self-extracting them
+         would load code from a temp folder, which a service running as SYSTEM must never do. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <!-- Trimmed: only the parts of .NET that it uses go into the program. "partial" trims .NET's own assemblies and keeps
+         KidsCtrl's whole, because KcJson finds the message types' properties by reflection. Trimming turns off built-in
+         COM and reflection-based JSON unless asked: the COM calls (System.Management, ShellLink, AudioMuter,
+         TaskbarWindows) need the one, KcJson the other. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The KidsCtrl logo, as the program's icon in Explorer and the taskbar. -->
+    <ApplicationIcon>..\Common\kidsctrl.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Kept whole by the trimming: System.Management makes its COM classes by reflection (MTAHelper.CreateInMTA), which
+         the trimmer cannot see, and the process watcher then fails at the service's start. -->
+    <TrimmerRootAssembly Include="System.Management" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Management" Version="10.0.12" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The taskbar-window sampler: the tray sends its samples; "kidsctrl-agent windows" prints them for testing. -->
+    <Compile Include="..\Common\TaskbarWindows.cs" Link="Cli\TaskbarWindows.cs" />
+    <!-- The AI-Chat shortcut's icon, written next to the program while AI chat is on (AiChatShortcut). -->
+    <EmbeddedResource Include="..\Common\ai-chat.ico" LogicalName="ai-chat.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\KidsCtrl.Shared\KidsCtrl.Shared.csproj" />
+    <ProjectReference Include="..\KidsCtrl.Agent.Core\KidsCtrl.Agent.Core.csproj" />
+  </ItemGroup>
+
+</Project>

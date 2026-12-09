@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI-Chat</title>
+  <link rel="stylesheet" href="chat.css">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#7c3aed">
+</head>
+<body>
+  <!-- The child's AI chat (DESIGN.md §5, AI chat). The AI-Chat shortcut opens it with a one-time code (/chat/signin?c=...).
+       The Code Lab (a Python editor next to the chat) is the third column; on a phone, Chat and Code are two tabs. -->
+  <header class="bar">
+    <button id="menuBtn" class="menu-btn" aria-controls="side" aria-expanded="false">Chats</button>
+    <img src="icon.svg" alt="" width="36" height="36">
+    <h1>AI-Chat</h1>
+    <button id="labBtn" class="bar-btn" type="button" aria-controls="lab" aria-pressed="false">My code</button>
+    <div id="tabs" class="tabs" role="group" aria-label="Show">
+      <button type="button" data-view="chat" aria-pressed="false">Chat</button>
+      <button type="button" data-view="code" aria-pressed="true">Code</button>
+    </div>
+    <span id="hello" class="hello"></span>
+  </header>
+  <div id="layout" class="layout" data-view="code">
+    <nav id="side" class="side" aria-label="Your chats">
+      <button id="newBtn" class="new-btn" type="button">+ New chat</button>
+      <ul id="list" class="list"></ul>
+    </nav>
+    <main class="main">
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <p id="voiceBar" class="voice-bar hidden" role="status"><span class="rec-dot" aria-hidden="true"></span><span id="voiceState"></span></p>
+      <p class="context-note">The AI can see your program and its last output.</p>
+      <form id="composer" class="composer">
+        <label for="text" class="sr-only">Your message</label>
+        <div class="box">
+          <textarea id="text" rows="1" maxlength="4000" placeholder="Ask me anything, or ask for a picture…"></textarea>
+          <button id="micBtn" class="mic-btn hidden" type="button" title="Talk instead of typing" aria-label="Talk instead of typing">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+          </button>
+        </div>
+        <button id="stopBtn" class="stop-btn hidden" type="button">Stop</button>
+        <button id="sendBtn" class="send-btn" type="submit">Send</button>
+      </form>
+      <p class="note">Your parents can read your chats and see your programs. The AI can make mistakes, so check important facts with a grown-up.</p>
+    </main>
+    <section id="lab" class="lab" aria-label="Code Lab">
+      <div class="lab-head">
+        <div class="file"><strong>main.py</strong> <small id="saved"></small></div>
+        <div class="actions">
+          <button id="runBtn" class="run-btn" type="button">Run</button>
+          <button id="haltBtn" class="halt-btn hidden" type="button">Stop</button>
+          <button id="helpBtn" class="help-btn" type="button">Help!</button>
+          <button id="closeLab" class="icon-btn" type="button" aria-label="Close the code">×</button>
+        </div>
+      </div>
+      <div id="labBanner" class="lab-banner hidden" role="status"><span id="bannerText"></span><button id="undoBtn" type="button">Undo</button></div>
+      <div id="editor" class="editor"></div>
+      <div class="console">
+        <div class="console-head">
+          <strong>Output</strong>
+          <span id="runState" class="run-state">Not run yet</span>
+          <button id="clearBtn" class="clear" type="button">Clear</button>
+        </div>
+        <pre id="out" class="out"><span id="outText" aria-live="polite"></span><input id="stdin" class="stdin hidden" maxlength="1000" autocomplete="off" spellcheck="false" aria-label="Type for your program, then press Enter"></pre>
+      </div>
+    </section>
+  </div>
+  <div id="blocked" class="blocked hidden"></div>
+  <script src="codemirror.js"></script>
+  <script src="lab.js"></script>
+  <script src="chat.js"></script>
+</body>
+</html>

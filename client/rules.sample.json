@@ -1,0 +1,74 @@
+// KidsCtrl offline test rules, for "kidsctrl-agent guard -f rules.json" (no server needed).
+// Copy to rules.json next to kidsctrl-agent.exe and edit. When a PC is paired, the parent's server sends the same
+// kind of document instead, and the parent edits it on the server's web page.
+{
+  "programs": {
+    // Local account names the program rules apply to, e.g. ["kid"]. Empty = EVERY signed-in user account, including you.
+    "users": [],
+
+    // What happens to a program that no rule matches:
+    //   "allow" = the rules are a blocklist; only programs a block rule matches are closed.
+    //   "block" = the rules are an allowlist; everything not allowed by a rule is closed.
+    // With "block" and an empty "users" list, "guard" asks you to type BLOCK first (or use --audit to only log).
+    "defaultAction": "block",
+
+    // KidsCtrl's built-in rules always allow Windows and the apps that come with it (they're compiled in), so this
+    // list only needs your own programs. The order: blocked built-in utilities (below), then rules on the program
+    // itself (name, path, package), then the built-in list, then rules on the publisher (signer, issuer), then
+    // defaultAction. Among matching rules of the same kind, block wins over allow.
+    // Signer and issuer rules only count signatures Windows fully verifies.
+
+    // Built-in utilities to block, by ID: commandPrompt, powerShell, registryEditor, scriptHosts, managementConsoles,
+    // linux, sandbox, buildTools. Those not listed (or false) are allowed. Careful: with an empty "users" list this
+    // includes the console you run "guard" from. (commandPrompt is Windows' own policy, which only the service sets.)
+    "utilities": { "registryEditor": false },
+
+    "rules": [
+      // --- Programs this child may use ---
+      { "action": "allow", "type": "signer",  "value": "O=Mozilla Corporation" },
+
+      // --- Explicit blocks. A name, path or package rule beats the built-in list, so this is how to block single
+      //     Windows programs while the rest of Windows stays allowed. ---
+      // Windows 11 Calculator: calc.exe in System32 is only a launcher; the app itself is CalculatorApp.exe
+      // from the Microsoft.WindowsCalculator package.
+      { "action": "block", "type": "name",    "value": "calc.exe" },
+      { "action": "block", "type": "name",    "value": "CalculatorApp.exe" },
+      { "action": "block", "type": "package", "value": "Microsoft.WindowsCalculator_*" }
+
+      // More rule examples (remove the leading // and keep the commas right):
+      // By signer, plain name matched against the certificate's CN or O (wildcards allowed), e.g. Battle.net:
+      // ,{ "action": "allow", "type": "signer", "value": "Blizzard Entertainment*" }
+      // By signer, fields that must all match (commas inside a value are fine):
+      // ,{ "action": "block", "type": "signer", "value": "O=Blizzard Entertainment, Inc., C=US" }
+      // By path, for a folder only administrators can write to:
+      // ,{ "action": "allow", "type": "path", "value": "C:\\Program Files\\Steam\\*" }
+    ]
+  },
+
+  "web": {
+    // Blocked as a top-level page in Chrome, Edge, Brave and Firefox. A domain also covers its subdomains.
+    "blockedDomains": [ "example.com", "youtube.com" ],
+    // Exceptions win over blockedDomains: YouTube Music stays usable while YouTube is blocked.
+    "allowedDomains": [ "music.youtube.com" ],
+    "disableBrowserDoh": true,
+    "disablePrivateBrowsing": false
+  },
+
+  "youtube": {
+    // Settings the Firefox extension reads from policy ("browsers apply" writes them to the registry).
+    // Browsing YouTube is always allowed; channel rules decide whether a video may PLAY. A blocked video
+    // stays paused behind an "ask your parents to enable this channel" image.
+    // YouTube (youtube.com, youtu.be, players in other sites) and YouTube Music on or off, and YouTube Music's videos
+    // with their picture (false: sound only).
+    "enableYouTube": true,
+    "enableYouTubeMusic": true,
+    "allowYouTubeMusicVideos": false,
+    "channelMode": "allowlist",
+    "channels": [ "UCuAXFkgsw1L7xaCfnd5JJOw", "@SciShow" ],
+    // Single videos that may always play, e.g. ones a parent approved.
+    "allowedVideos": [],
+    "blockShorts": true,
+    // Path to a Mozilla-signed .xpi to force-install. Leave null while testing with about:debugging.
+    "extensionXpiPath": null
+  }
+}

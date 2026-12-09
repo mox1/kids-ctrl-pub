@@ -1,0 +1,25 @@
+:root { color-scheme: light dark; font-family: system-ui, "Segoe UI", sans-serif; }
+body { margin: 0; background: Canvas; color: CanvasText; }
+main { padding: 1rem 1.25rem 1.25rem; }
+h1 { font-size: 1.3rem; margin: .2rem 0 .8rem; }
+#thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .5rem; background: color-mix(in srgb, CanvasText 10%, Canvas); }
+.title { font-weight: 600; margin: .6rem 0 .2rem; }
+.channel { margin: 0 0 .9rem; opacity: .85; }
+.muted { opacity: .7; font-weight: normal; }
+label { display: block; font-size: .9rem; margin: .4rem 0 .25rem; }
+textarea, input { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem .5rem; border-radius: .4rem;
+  border: 1px solid color-mix(in srgb, CanvasText 30%, Canvas); background: Canvas; color: CanvasText; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.actions.end { justify-content: flex-end; }
+button { font: inherit; padding: .5rem .9rem; border-radius: .4rem; border: 1px solid #2f6fed; background: #2f6fed; color: #fff; cursor: pointer; }
+button.secondary { background: transparent; color: CanvasText; border-color: color-mix(in srgb, CanvasText 30%, Canvas); }
+button:disabled { opacity: .5; cursor: default; }
+details { margin-top: 1rem; padding: .6rem .8rem; border-radius: .5rem; background: color-mix(in srgb, CanvasText 6%, Canvas); }
+summary { cursor: pointer; font-weight: 600; }
+.state { padding: .6rem .8rem; border-radius: .5rem; margin-bottom: .8rem; }
+.state.wait { background: color-mix(in srgb, #2f6fed 15%, Canvas); }
+.state.yes { background: color-mix(in srgb, #16a34a 20%, Canvas); font-weight: 600; }
+.state.no { background: color-mix(in srgb, #dc2626 15%, Canvas); }
+.hidden { display: none; }
+#status { min-height: 1.2em; font-size: .9rem; }
+#status.error { color: #dc2626; }

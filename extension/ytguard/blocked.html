@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Blocked</title>
+  <link rel="stylesheet" href="blocked.css">
+</head>
+<body>
+  <main>
+    <h1>Blocked by KidsCtrl</h1>
+    <p id="reason"></p>
+    <p class="url" id="url"></p>
+    <p id="go" hidden><a id="go-link" href=""></a></p>
+    <section id="cats" class="cats" hidden aria-live="polite"></section>
+    <p id="still" class="small" hidden>Still blocked.</p>
+    <section id="limit" class="limit" hidden>
+      <p id="limit-state" aria-live="polite"></p>
+      <p><button id="ask-time" type="button">Ask for more time</button></p>
+      <p><a href="#" id="show-pw" class="small-link" hidden>Add time with password</a></p>
+      <form id="pw" class="pw" hidden>
+        <input id="pw-in" type="password" placeholder="Parent password" aria-label="Parent password" autocomplete="off" required>
+        <select id="pw-min" aria-label="How much more time">
+          <option value="15">15 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="60">1 hour</option>
+          <option value="1440">The rest of the day</option>
+        </select>
+        <button type="submit">Add time</button>
+      </form>
+    </section>
+    <p id="mistake" class="small">Think this is a mistake? Ask a parent. Once they allow it, refresh this page.</p>
+  </main>
+  <script src="blocked.js"></script>
+</body>
+</html>

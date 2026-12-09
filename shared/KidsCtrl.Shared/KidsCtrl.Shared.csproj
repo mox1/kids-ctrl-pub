@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Platform-neutral code shared by the server, the Windows agent and the tray: policy model, matcher,
+       API messages, policy signing and the initial-policy builder. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>KidsCtrl.Shared</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The built-in allow list and utility switches: compiled in, never read from disk (see BuiltInRules.cs). -->
+    <EmbeddedResource Include="builtin-rules.json" LogicalName="KidsCtrl.Shared.builtin-rules.json" />
+    <!-- Cloudflare's domain categories as published, and the ones every PC blocks by default (see WebCategories.cs). -->
+    <EmbeddedResource Include="web-categories.json" LogicalName="KidsCtrl.Shared.web-categories.json" />
+  </ItemGroup>
+
+</Project>

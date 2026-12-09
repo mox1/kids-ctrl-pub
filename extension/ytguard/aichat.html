@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI-Chat</title>
+  <link rel="stylesheet" href="aichat.css">
+  <link rel="icon" href="aichat.svg" type="image/svg+xml">
+</head>
+<body>
+  <!-- An AI chatbot was opened in a child's Firefox while the parents send them to AI-Chat (background.js: aiChatUrl). -->
+  <main>
+    <img src="aichat.svg" alt="" width="96" height="96">
+    <h1>Let's use AI-Chat instead</h1>
+    <p id="why"></p>
+    <p>Your family has its own AI helper, AI-Chat. You can ask it the same things there.</p>
+    <p class="url" id="url"></p>
+    <p><button id="go" type="button">OK, open AI-Chat</button></p>
+    <p id="count" class="small"></p>
+    <p id="problem" class="problem" role="alert" hidden></p>
+  </main>
+  <script src="aichat.js"></script>
+</body>
+</html>

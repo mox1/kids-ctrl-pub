@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- kidsctrl-server: the family's server. Runs on Linux, in a container or on Windows (as a console program or a
+       Windows service); agents connect over HTTPS. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>kidsctrl-server</AssemblyName>
+    <RootNamespace>KidsCtrl.Server</RootNamespace>
+    <!-- Linux needs no ICU: its time zones come from tzdata. Windows knows the time zones' IANA names ("America/Chicago")
+         only through ICU, which Windows carries itself, so the Windows build keeps it; Program.cs sets the invariant
+         culture, so text and numbers come out the same on both. -->
+    <InvariantGlobalization Condition="'$(RuntimeIdentifier)' != 'win-x64'">true</InvariantGlobalization>
+    <GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>
+    <!-- Without reflection-based JSON in every build: Native AOT (the Linux build, build.sh) has none, so the Windows build
+         and the tests have none either and fail the same way (KcJson.Strict). Every type is in KcJsonContext or
+         ServerJsonContext. The endpoints' code is generated at build time (Native AOT needs it), also in every build. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+
+  <!-- The Windows build: trimmed (Native AOT cannot build it in WSL). "partial" trims .NET's assemblies only. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.12" />
+    <!-- Running under Windows' service manager (install.bat registers the service); does nothing elsewhere. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The implicit usings the Web SDK would add. -->
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The parent's web page is embedded in the binary: one file to deploy. -->
+    <EmbeddedResource Include="wwwroot\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\KidsCtrl.Shared\KidsCtrl.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

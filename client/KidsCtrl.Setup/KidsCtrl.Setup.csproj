@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KidsCtrl-Setup.exe: the one-file installer the family server offers for download. It carries the client
+       (kidsctrl-agent.exe, kidsctrl-tray.exe, SQLite and the Firefox extension) as payload.zip, asks for administrator
+       rights, unpacks it into a fresh temporary folder and starts the setup wizard from there (kidsctrl-tray with
+       its install option), with the server's address filled in. build.sh appends payload.zip to the compiled program
+       (Payload.cs), then signs it; without it the program says that it is damaged. Trimmed here; build.sh with its
+       runner option compiles it with Native AOT on a GitHub runner. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>KidsCtrl-Setup</AssemblyName>
+    <RootNamespace>KidsCtrl.Setup</RootNamespace>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The KidsCtrl logo, as the program's icon in Explorer and the taskbar. -->
+    <ApplicationIcon>..\Common\kidsctrl.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

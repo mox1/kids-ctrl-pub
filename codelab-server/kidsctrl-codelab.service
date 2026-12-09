@@ -1,0 +1,17 @@
+[Unit]
+Description=KidsCtrl Code Lab server (children's Python programs in gVisor sandboxes)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# As root, because runsc runs as root. gVisor keeps the programs away from this machine.
+# CODELAB_TOKEN and the other settings (install.sh writes it; codelab.py's first lines name them all).
+EnvironmentFile=/etc/kidsctrl-codelab.env
+# The sandboxes' cgroup, and the install sandboxes' firewall rules.
+ExecStartPre=/opt/kidsctrl-codelab/host-setup.sh
+ExecStart=/usr/bin/python3 -I /opt/kidsctrl-codelab/codelab.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

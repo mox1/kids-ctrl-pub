@@ -1,0 +1,174 @@
+{
+  "//": [
+    "Cloudflare's domain categories, as published at",
+    "https://developers.cloudflare.com/cloudflare-one/policies/gateway/domain-categories/ (copied 2026-10-08).",
+    "The server uses the account's own list (GET /accounts/{id}/gateway/categories) once Cloudflare is set up;",
+    "this copy is for the parent page before that, and for tests. 'security' marks Gateway's security categories",
+    "(matched with dns.security_category); everything else is a content category (dns.content_category).",
+    "alwaysBlocked: what every PC blocks by default in both filter modes (the Websites tab's 'Always blocked').",
+    "A top-level ID covers all of its subcategories. Left out on purpose: Private IP Address (134, would block the",
+    "home network), Newly Seen Domains (177, new hostnames of established sites), Swimsuits, P2P, Sex Education.",
+    "Ads' Trackers/Analytics (195) is from the account's list (2026-10-09).",
+    "description: Cloudflare's wording from https://developers.cloudflare.com/cloudflare-one/traffic-policies/domain-categories/",
+    "where it has one (every top-level content category, the security ones, Miscellaneous and Security Risks), else",
+    "from the account's own category list (GET /gateway/categories, 2026-10-09). Both are Cloudflare's text."
+  ],
+  "categories": [
+    { "id": 1, "name": "Ads", "description": "Sites that are hosting content related to advertising.", "subcategories": [
+      { "id": 66, "name": "Advertisements", "description": "Sites displaying advertisements for websites." },
+      { "id": 195, "name": "Trackers/Analytics", "description": "Domains used to track user activity and behavior across websites, including analytics, advertising trackers, and behavioral profiling services." } ] },
+    { "id": 2, "name": "Adult Themes", "description": "Sites that are hosting content related to pornography, nudity, sexuality, and other adult themes.", "subcategories": [
+      { "id": 67, "name": "Adult Themes", "description": "Sites related to adult themes not included in other categories like Pornography and Nudity." },
+      { "id": 125, "name": "Nudity", "description": "Sites displaying nudity." },
+      { "id": 133, "name": "Pornography", "description": "Sites displaying pornography." } ] },
+    { "id": 3, "name": "Business & Economy", "description": "Sites that are related to business, economy, finance, education, science and technology.", "subcategories": [
+      { "id": 186, "name": "Brokerage & Investing", "description": "Sites related to brokerage and investing." },
+      { "id": 75, "name": "Business", "description": "Sites related to business." },
+      { "id": 89, "name": "Economy & Finance", "description": "Sites related to economics and finance." },
+      { "id": 183, "name": "Cryptocurrency", "description": "Sites related to different types of online currencies (like Bitcoin), how to use them, and news about changes in their value." },
+      { "id": 185, "name": "Personal Finance", "description": "Sites related to personal finance." } ] },
+    { "id": 6, "name": "Education", "description": "Sites hosting educational content that are not included in other categories like Science, Technology or Educational institutions.", "subcategories": [
+      { "id": 90, "name": "Education", "description": "Sites related to educational content that are not included in other categories like Science, Technology or Educational institutions." },
+      { "id": 91, "name": "Educational Institutions", "description": "Sites related to educational institutions." },
+      { "id": 189, "name": "Reference", "description": "Sites related to reference materials and maps." },
+      { "id": 144, "name": "Science", "description": "Sites related to scientific subjects like biology, chemistry, physics, geography, botany etc." },
+      { "id": 150, "name": "Space & Astronomy", "description": "Sites related to outer space and astronomy." } ] },
+    { "id": 7, "name": "Entertainment", "description": "Sites that are hosting entertaining content that are not included in other categories like Comic books, Audio streaming, Video streaming etc.", "subcategories": [
+      { "id": 70, "name": "Arts", "description": "Sites containing information about arts & crafts." },
+      { "id": 74, "name": "Audio Streaming", "description": "Sites that offer streaming or downloadable audio." },
+      { "id": 76, "name": "Cartoons & Anime", "description": "Sites containing information, images and news about cartoons and anime." },
+      { "id": 79, "name": "Comic Books", "description": "Sites related to comic books." },
+      { "id": 92, "name": "Entertainment", "description": "Sites related to entertainment not included in other categories like Comic books, Audio streaming, Video streaming etc." },
+      { "id": 96, "name": "Fine Art", "description": "Sites related to fine art." },
+      { "id": 100, "name": "Gaming", "description": "Sites related to games." },
+      { "id": 106, "name": "Home Video/DVD", "description": "Sites where people can purchase DVDs." },
+      { "id": 107, "name": "Humor", "description": "Sites hosting humorous content." },
+      { "id": 116, "name": "Magazines", "description": "Sites that offer or promote digital magazines." },
+      { "id": 120, "name": "Movies", "description": "Sites containing information and news about movies." },
+      { "id": 121, "name": "Music", "description": "Sites containing information and news about music to bands, shows and fans." },
+      { "id": 122, "name": "News & Media", "description": "Sites related to news and media." },
+      { "id": 127, "name": "Paranormal", "description": "Sites related to paranormal activities and phenomena." },
+      { "id": 139, "name": "Radio", "description": "Sites that offer streaming or downloadable radio programming." },
+      { "id": 156, "name": "Television", "description": "Sites related to television news and programming." },
+      { "id": 164, "name": "Video Streaming", "description": "Sites that offer streaming or downloadable videos." } ] },
+    { "id": 8, "name": "Gambling", "description": "Sites that are providing online gambling or are related to gambling.", "subcategories": [
+      { "id": 99, "name": "Gambling", "description": "Sites that facilitate online gambling." } ] },
+    { "id": 9, "name": "Government & Politics", "description": "Sites related to government and politics.", "subcategories": [
+      { "id": 190, "name": "Charity and Non-profit", "description": "Sites related to charities and non-profit organizations." },
+      { "id": 101, "name": "Government/Legal", "description": "Sites related to Government." },
+      { "id": 137, "name": "Politics, Advocacy, and Government-Related", "description": "Sites related to politics, immigration, legal issues that are not included in the Government category." } ] },
+    { "id": 10, "name": "Health", "description": "Sites containing information about health and fitness.", "subcategories": [
+      { "id": 103, "name": "Health & Fitness", "description": "Sites related to health and fitness." },
+      { "id": 146, "name": "Sex Education", "description": "Sites related to sex education." } ] },
+    { "id": 12, "name": "Internet Communication", "description": "Sites hosting applications that are used for communication like chat, mail etc.", "subcategories": [
+      { "id": 77, "name": "Chat", "description": "Sites where users can chat in real time that are not included in other categories like Instant Messaging." },
+      { "id": 98, "name": "Forums", "description": "Sites with online forums." },
+      { "id": 108, "name": "Information Security", "description": "Sites related to information security." },
+      { "id": 110, "name": "Instant Messengers", "description": "Sites that faciliate instant messaging features like chat applications." },
+      { "id": 111, "name": "Internet Phone & VOIP", "description": "Sites that facilitate phone calls using the Internet." },
+      { "id": 118, "name": "Messaging", "description": "Sites facilitating messaging that are not included in the Instant Messengers category." },
+      { "id": 126, "name": "P2P", "description": "Sites that provide client software to enable peer-to-peer file sharing and transfers." },
+      { "id": 129, "name": "Personal Blogs", "description": "Sites hosting personal blogs." },
+      { "id": 168, "name": "Webmail", "description": "Sites that provide email accounts." },
+      { "id": 172, "name": "Photo Sharing", "description": "Sites used for sharing photography." } ] },
+    { "id": 13, "name": "Job Search & Careers", "description": "Sites that facilitate searching for jobs and careers.", "subcategories": [
+      { "id": 113, "name": "Job Search & Careers", "description": "Sites that facilitate searching for jobs and careers." } ] },
+    { "id": 15, "name": "Miscellaneous", "description": "Sites that are not included in the listed security and content categories.", "subcategories": [
+      { "id": 115, "name": "Login Screens", "description": "Sites hosting login screens that might also be included in other categories." },
+      { "id": 119, "name": "Miscellaneous", "description": "Sites that do not belong to other content categories." },
+      { "id": 124, "name": "No Content", "description": "Sites that have no content." },
+      { "id": 141, "name": "URL Alias/Redirect", "description": "Domains that redirect to other sites." },
+      { "id": 161, "name": "Unreachable", "description": "Domains that resolve to unreachable IP addresses." } ] },
+    { "id": 17, "name": "Questionable Content", "description": "Sites hosting content that are related to hacking, piracy, profanity and other questionable activities.", "subcategories": [
+      { "id": 85, "name": "Deceptive Ads", "description": "Sites that spoof clicks, impressions, conversions for ads." },
+      { "id": 87, "name": "Drugs", "description": "Sites related to the use and promotion of illegal drugs or illegal use of prescribed drugs." },
+      { "id": 102, "name": "Hacking", "description": "Sites that promote unauthorized access via hacking." },
+      { "id": 135, "name": "Profanity", "description": "Sites that contain profanity but are not included in categories like Adult Themes." },
+      { "id": 138, "name": "Questionable Activities", "description": "Sites related to questionable information and images." },
+      { "id": 157, "name": "Militancy, Hate & Extremism", "description": "Sites containing hate speech and extremism." },
+      { "id": 162, "name": "Unreliable Information", "description": "Sites that may contain false information." } ] },
+    { "id": 18, "name": "Real Estate", "description": "Sites related to real estate.", "subcategories": [
+      { "id": 140, "name": "Real Estate", "description": "Sites related to real estate." } ] },
+    { "id": 19, "name": "Religion", "description": "Sites hosting content about religion, alternative religion, religious teachings, religious groups, and spirituality.", "subcategories": [
+      { "id": 142, "name": "Religion & Spirituality", "description": "Sites related to religion, alternative religion, religious teachings, religious groups and spirituality." } ] },
+    { "id": 20, "name": "Safe for Kids", "description": "Sites that are safe for kids to visit.", "subcategories": [
+      { "id": 143, "name": "Safe for Kids", "description": "Sites that are safe for kids to visit." } ] },
+    { "id": 22, "name": "Shopping & Auctions", "description": "Sites that are hosting content related to ecommerce, coupons, shopping, auctions and marketplaces.", "subcategories": [
+      { "id": 73, "name": "Auctions & Marketplaces", "description": "Sites facilitating online auctions and marketplaces." },
+      { "id": 82, "name": "Coupons", "description": "Sites that have information about coupons and deals." },
+      { "id": 88, "name": "Ecommerce", "description": "Sites where you can buy products online." },
+      { "id": 148, "name": "Shopping", "description": "Sites that are providing information about shopping." } ] },
+    { "id": 24, "name": "Society & Lifestyle", "description": "Sites hosting information about lifestyle that are not included in other categories like fashion, food & drink etc.", "subcategories": [
+      { "id": 71, "name": "Arts & Crafts", "description": "Sites containing information about arts & crafts." },
+      { "id": 72, "name": "Astrology", "description": "Sites related to astrology." },
+      { "id": 78, "name": "Clothing", "description": "Sites displaying or selling clothing" },
+      { "id": 84, "name": "Dating & Relationships", "description": "Sites that provide social networking for adults, including online dating services." },
+      { "id": 86, "name": "Digital Postcards", "description": "Sites related to digital postcards." },
+      { "id": 93, "name": "Parenting", "description": "Sites related to family and parenting." },
+      { "id": 94, "name": "Fashion", "description": "Sites related to information and news about fashion and fashion accessories." },
+      { "id": 97, "name": "Food & Drink", "description": "Sites related to restaurants, bars, taverns, and pubs; including restaurant guides and reviews." },
+      { "id": 104, "name": "Hobbies & Interests", "description": "Sites related to general hobbies and interests." },
+      { "id": 105, "name": "Home & Garden", "description": "Sites related to home and garden." },
+      { "id": 114, "name": "Lifestyle", "description": "Sites related to lifestyle that are not included in other categories like Fashion, Food & drink etc." },
+      { "id": 130, "name": "Pets", "description": "Sites related to pets." },
+      { "id": 132, "name": "Photography", "description": "Sites containing information, news and images about photography." },
+      { "id": 136, "name": "Professional Networking", "description": "Sites that enable people to form professional relationships." },
+      { "id": 147, "name": "Sexuality", "description": "Sites related to artistic sexual expressions." },
+      { "id": 149, "name": "Social Networks", "description": "Sites that facilitate interaction and networking between people." },
+      { "id": 154, "name": "Swimsuits", "description": "Sites displaying images of swimwear." },
+      { "id": 158, "name": "Tobacco", "description": "Sites about tobacco use and related products and commercials." },
+      { "id": 173, "name": "Body Art", "description": "Sites displaying images of body art." },
+      { "id": 174, "name": "Lingerie & Bikini", "description": "Sites displaying images of lingerie and bikinis." },
+      { "id": 181, "name": "Alcohol", "description": "Sites related to alcoholic beverages, including beer, wine, liquor, and cocktails." } ] },
+    { "id": 25, "name": "Sports", "description": "Sites related to sports & recreation.", "subcategories": [
+      { "id": 152, "name": "Sports", "description": "Sites related to sports & recreation." } ] },
+    { "id": 26, "name": "Technology", "description": "Sites hosting information about technology that are not included in the science category.", "subcategories": [
+      { "id": 69, "name": "APIs", "description": "Domains that are API endpoints." },
+      { "id": 81, "name": "Content Servers", "description": "Domains that are serving content." },
+      { "id": 95, "name": "File Sharing", "description": "Sites that faciliate file sharing between users." },
+      { "id": 109, "name": "Information Technology", "description": "Sites related to information technology." },
+      { "id": 123, "name": "News, Portal & Search", "description": "Sites that are news aggreggators." },
+      { "id": 145, "name": "Search Engines", "description": "Sites that allow users to search for content using keywords." },
+      { "id": 155, "name": "Technology", "description": "Sites related to technology that are not included in the science category." },
+      { "id": 159, "name": "Translator", "description": "Sites that facilitate translations." },
+      { "id": 184, "name": "Artificial Intelligence", "description": "Sites related to AI algorithms, machine learning models, AI applications in various industries, and the latest breakthroughs in the field." },
+      { "id": 192, "name": "Remote Access", "description": "Services and tools that allow a user to control or view a computer over a network connection." },
+      { "id": 193, "name": "Shareware/Freeware", "description": "Websites providing complimentary or trial-based software for users to download." },
+      { "id": 194, "name": "Keep Awake Software", "description": "Applications designed to prevent a device from entering a sleep or idle mode" } ] },
+    { "id": 27, "name": "Travel", "description": "Sites that contain information about listings, reservations, services for travel.", "subcategories": [
+      { "id": 160, "name": "Travel", "description": "Sites that contain information about listings, reservations, and services for travel." } ] },
+    { "id": 28, "name": "Vehicles", "description": "Sites related vehicles, automobiles, including news, reviews, and other hobbyist information.", "subcategories": [
+      { "id": 163, "name": "Vehicles", "description": "Sites related to vehicles, automobiles, including news, reviews, and other hobbyist information." } ] },
+    { "id": 29, "name": "Violence", "description": "Sites hosting and/or promoting violent content.", "subcategories": [
+      { "id": 165, "name": "Violence", "description": "Sites displaying or promoting violent content." },
+      { "id": 166, "name": "Weapons", "description": "Sites related to weapons." } ] },
+    { "id": 30, "name": "Weather", "description": "Sites related to weather.", "subcategories": [
+      { "id": 167, "name": "Weather", "description": "Sites related to weather." } ] },
+    { "id": 31, "name": "Always blocked", "description": "Sites that should be blocked by default, and whose sub-categories should not be displayed.", "subcategories": [
+      { "id": 170, "name": "Child Abuse", "description": "Sites hosting child abuse content." } ] },
+    { "id": 32, "name": "Security Risks", "description": "Sites that are new or misconfigured. We recommend that you allow or isolate this content category to avoid accidentally blocking trusted domains.", "subcategories": [
+      { "id": 128, "name": "Parked & For Sale Domains", "description": "Domains that are not connected to a hosting service." },
+      { "id": 169, "name": "New Domains", "description": "Domains registered within the past 30 days." },
+      { "id": 177, "name": "Newly Seen Domains", "description": "Domains that were resolved for the first time within the past 30 days." } ] },
+    { "id": 34, "name": "CIPA", "description": "Sites related to aiding schools and organizations in abiding by Children's Internet Protection Act (CIPA) requirements.", "subcategories": [
+      { "id": 182, "name": "CIPA Filter", "description": "Sites related to aiding schools and organizations in abiding by CIPA requirements." } ] },
+    { "id": 21, "name": "Security threats", "security": true, "description": "Sites that contain security threats like malware, phishing, scam, cryptomining and other security threats.", "subcategories": [
+      { "id": 68, "name": "Anonymizer", "description": "Sites that allow users to surf the Internet anonymously." },
+      { "id": 80, "name": "Command and Control & Botnet", "description": "Sites that are queried by compromised devices to exfiltrate information or potentially infect other devices in a network." },
+      { "id": 187, "name": "Compromised Domain", "description": "Sites where a legitimate domain has been compromised or taken over and had malicious content planted or injected." },
+      { "id": 83, "name": "Cryptomining", "description": "Sites that mine cryptocurrency by taking over the user's computing resources." },
+      { "id": 117, "name": "Malware", "description": "Sites hosting malicious content and other compromised websites." },
+      { "id": 131, "name": "Phishing", "description": "Domains that are known for stealing personal information." },
+      { "id": 188, "name": "Potentially unwanted software", "description": "Domains that distribute software that may come bundled with other less legitimate software or functionality, like toolbars, adware, and grayware." },
+      { "id": 134, "name": "Private IP Address", "description": "Domains that resolve to private IP Addresses." },
+      { "id": 151, "name": "Spam", "description": "Sites that are known for targeting users with unwanted sweepstakes, surveys, and advertisements." },
+      { "id": 153, "name": "Spyware", "description": "Sites that are known to distribute or contain code that displays unwanted advertisements or that gathers user information without the user's knowledge." },
+      { "id": 175, "name": "DNS Tunneling", "description": "Domains with detected DNS tunneling activity, including attempts to encode or exfiltrate data in DNS queries and responses (for example, in TXT records) or to use DNS for command-and-control (C2) communications." },
+      { "id": 176, "name": "Domain Generation Algorithm", "description": "Domains generated programmatically by Domain Generation Algorithms (DGA) associated with malware. These algorithmically created domain names change frequently, making them harder to block individually." },
+      { "id": 178, "name": "Brand Embedding", "description": "Sites that imitate a verified brand, for example facobook.com." },
+      { "id": 191, "name": "Scam", "description": "Fraudulent websites and schemes designed to trick victims into giving away money or personal information." } ] }
+  ],
+  "alwaysBlocked": [
+    68, 80, 187, 83, 117, 131, 188, 151, 153, 175, 176, 178, 191, 2, 8, 17, 29, 31, 147, 174, 158, 181, 128, 169
+  ]
+}
