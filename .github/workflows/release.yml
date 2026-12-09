@@ -1,5 +1,9 @@
 # Builds and signs KidsCtrl, and publishes the GitHub release v<Version> (Directory.Build.props) with its tag.
-# Assets: KidsCtrl-Setup-<v>.exe, kidsctrl-server-<v>-win-x64.zip and kidsctrl-server-<v>-linux-x64.tar.gz.
+# Assets: KidsCtrl-Setup-<v>.exe, kidsctrl-server-<v>-win-x64.zip and kidsctrl-server-<v>-linux-x64.tar.gz, and the
+# same files with "latest" for <v>. Fixed links to the newest release:
+#   https://github.com/mox1/kids-ctrl-pub/releases/latest/download/KidsCtrl-Setup-latest.exe
+#   https://github.com/mox1/kids-ctrl-pub/releases/latest/download/kidsctrl-server-latest-win-x64.zip
+#   https://github.com/mox1/kids-ctrl-pub/releases/latest/download/kidsctrl-server-latest-linux-x64.tar.gz
 #
 # To release: change <Version> in Directory.Build.props and push it to main. A push to main that changes the file
 # but not the version (the tag exists) builds nothing. Run workflow by hand: a test build, and with "publish" on
@@ -176,6 +180,9 @@ jobs:
           zip -qr "release/$WINDOWS.zip" "$WINDOWS"
 
           cp dist/client/KidsCtrl-Setup.exe "release/KidsCtrl-Setup-$VERSION.exe"
+
+          # A copy of each with "latest" for the version: releases/latest/download/<name> is always the newest.
+          for f in release/*; do cp "$f" "${f//$VERSION/latest}"; done
 
       - uses: actions/attest-build-provenance@v2
         with:
