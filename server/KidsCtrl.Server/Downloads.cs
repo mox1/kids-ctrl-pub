@@ -19,10 +19,10 @@ public sealed class Downloads(ServerOptions options, ILogger<Downloads> log)
     /// <param name="Signed">Mozilla signed the extension, so every Firefox installs it. An unsigned one needs Developer Edition.</param>
     public sealed record FileView(string Name, string Kind, string Title, string Description, long Size, string Sha256, bool Signed, string Url);
 
-    /// <param name="Name">The stem, then an optional "-" and version, then the suffix.</param>
+    /// <param name="Name">The stem, then an optional "-" and version (with "-hb" after it from the hosted build), then the suffix.</param>
     sealed record Known(Regex Name, string Kind, string Title, string Description, bool Signed, string ContentType);
 
-    static Regex Named(string stem, string suffix) => new($@"^{Regex.Escape(stem)}(?:-(?<v>[0-9][0-9A-Za-z.]{{0,30}}))?{Regex.Escape(suffix)}$",
+    static Regex Named(string stem, string suffix) => new($@"^{Regex.Escape(stem)}(?:-(?<v>[0-9][0-9A-Za-z.]{{0,30}})(?:-hb)?)?{Regex.Escape(suffix)}$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // In order of preference: the signed extension wins over the unsigned one.
