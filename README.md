@@ -32,7 +32,7 @@ You need these items:
 4. Open the parent page in your browser.  *WARNING* The first visitor becomes the administrator. The browser warns about the certificate because the server makes its own.
 5. Follow the steps in the browser to perform a quick setup. 
 6. On the parent page, click Add a PC. Write down the pairing code. The code works one time, for one hour.
-7. On the child's PC, open `https://<server>:8443/download` and download the client. Install it. If Windows warns about the file, choose Keep, then More info › Run anyway. If the child's PC cannot open that page, download [KidsCtrl-Setup-latest.exe](https://github.com/mox1/kids-ctrl-pub/releases/latest/download/KidsCtrl-Setup-latest.exe) instead. Then enter the address of the server in the setup window.
+7. On the child's PC, open `https://<server>:8443/download` and download the client and run it. Follow the prompts to set the server url and pairing code. If Windows warns about the file, choose Keep, then More info › Run anyway. If the child's PC cannot open that page, download [KidsCtrl-Setup-latest.exe](https://github.com/mox1/kids-ctrl-pub/releases/latest/download/KidsCtrl-Setup-latest.exe) instead. Then enter the address of the server in the setup window.
 
 The client now reports to the server. The PC shows as Online on the parent page. 
 
