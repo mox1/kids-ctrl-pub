@@ -1,0 +1,171 @@
+# Builds and signs KidsCtrl. A tag v<Version> (Directory.Build.props) also publishes a GitHub release.
+# Assets: KidsCtrl-Setup-<v>.exe, kidsctrl-server-<v>-win-x64.zip and kidsctrl-server-<v>-linux-x64.tar.gz.
+#
+# Signing: Azure Artifact Signing, with an app registration's client secret. The job "windows" runs in the environment
+# "kids-ctrl-pub-release", which holds the secrets AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
+# AZ_ENDPOINT (the full Account URI, https://cus.codesigning.azure.net/), AZ_ACCOUNT, AZ_PROFILE. The app needs the
+# role "Artifact Signing Certificate Profile Signer". Only the two signing steps get the secrets.
+# The Linux server cannot carry an Authenticode signature: every asset gets a build attestation instead
+# (gh attestation verify <file> -R mox1/kids-ctrl-pub).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    environment: kids-ctrl-pub-release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - id: version
+        shell: bash
+        run: |
+          VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match <Version>$VERSION</Version> in Directory.Build.props."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build the client and the Windows server
+        shell: bash
+        run: |
+          for project in Agent Tray Setup; do
+            dotnet publish "client/KidsCtrl.$project" -c Release -p:PublishTrimmed=false -o dist/client
+          done
+          dotnet publish server/KidsCtrl.Server -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o dist/server-win
+
+      # The programs in the setup's payload first: the setup's own signature must come after the payload.
+      - name: Sign the client programs and the Windows server
+        uses: azure/artifact-signing-action@v2
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        with:
+          endpoint: ${{ secrets.AZ_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZ_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZ_PROFILE }}
+          files: |
+            ${{ github.workspace }}\dist\client\kidsctrl-agent.exe
+            ${{ github.workspace }}\dist\client\kidsctrl-tray.exe
+            ${{ github.workspace }}\dist\client\e_sqlite3.dll
+            ${{ github.workspace }}\dist\server-win\kidsctrl-server.exe
+            ${{ github.workspace }}\dist\server-win\e_sqlite3.dll
+
+      - name: Append the client to the setup
+        run: python client/scripts/append-payload.py dist/client
+
+      - name: Sign the setup
+        uses: azure/artifact-signing-action@v2
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        with:
+          endpoint: ${{ secrets.AZ_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZ_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZ_PROFILE }}
+          files: ${{ github.workspace }}\dist\client\KidsCtrl-Setup.exe
+
+      # The PCs run an update only from a setup signed by one of UpdateSignature.Publishers.
+      - name: Make sure that the signer is a publisher that the PCs accept
+        shell: pwsh
+        run: |
+          $code = Get-Content client/KidsCtrl.Agent.Core/UpdateSignature.cs -Raw
+          $publishers = [regex]::Matches([regex]::Match($code, 'Publishers = \[(.*?)\];').Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+          $files = 'dist/client/kidsctrl-agent.exe', 'dist/client/kidsctrl-tray.exe', 'dist/client/KidsCtrl-Setup.exe', 'dist/server-win/kidsctrl-server.exe'
+          foreach ($file in $files) {
+            $sig = Get-AuthenticodeSignature $file
+            if ($sig.Status -ne 'Valid') { throw "$file : the signature is $($sig.Status)." }
+            if ($publishers -notcontains $sig.SignerCertificate.Subject) {
+              throw "$file is signed by '$($sig.SignerCertificate.Subject)', which is not in UpdateSignature.Publishers. The PCs would refuse the update."
+            }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          if-no-files-found: error
+          path: |
+            dist/client/KidsCtrl-Setup.exe
+            dist/server-win/kidsctrl-server.exe
+            dist/server-win/e_sqlite3.dll
+
+  package:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.windows.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the Linux server
+        run: dotnet publish server/KidsCtrl.Server -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o dist/server-linux
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+
+      - name: Make the server packages
+        run: |
+          set -euo pipefail
+          mkdir release
+          # package <folder> <files from server/deploy>: the setup in downloads/, the deploy files with the version.
+          package() {
+            local dir=$1; shift
+            mkdir -p "$dir/downloads"
+            cp dist/client/KidsCtrl-Setup.exe "$dir/downloads/KidsCtrl-Setup-$VERSION.exe"
+            for f in README.md "$@"; do sed "s/@VERSION@/$VERSION/g" "server/deploy/$f" > "$dir/$f"; done
+          }
+          LINUX=kidsctrl-server-$VERSION-linux-x64
+          mkdir "$LINUX"
+          cp dist/server-linux/kidsctrl-server dist/server-linux/libe_sqlite3.so "$LINUX/"
+          package "$LINUX" install.sh kidsctrl-server.service Dockerfile docker-compose.yml .env.example .dockerignore
+          chmod 755 "$LINUX/kidsctrl-server" "$LINUX/install.sh"
+          tar -czf "release/$LINUX.tar.gz" "$LINUX"
+
+          WINDOWS=kidsctrl-server-$VERSION-win-x64
+          mkdir "$WINDOWS"
+          cp dist/server-win/kidsctrl-server.exe dist/server-win/e_sqlite3.dll "$WINDOWS/"
+          package "$WINDOWS" install.bat uninstall.bat
+          # cmd.exe can miss goto labels in a batch file with LF line endings.
+          sed -i 's/\r*$/\r/' "$WINDOWS"/*.bat
+          zip -qr "release/$WINDOWS.zip" "$WINDOWS"
+
+          cp dist/client/KidsCtrl-Setup.exe "release/KidsCtrl-Setup-$VERSION.exe"
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/*
+
+      - name: Publish the GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --title "KidsCtrl $VERSION" --generate-notes
