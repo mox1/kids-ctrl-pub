@@ -50,11 +50,11 @@ jobs:
       # The programs in the setup's payload first: the setup's own signature must come after the payload.
       - name: Sign the client programs and the Windows server
         uses: azure/artifact-signing-action@v2
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         with:
+          # Inputs, not env: the action sets AZURE_TENANT_ID and the others from these, also when they are empty.
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
           endpoint: ${{ secrets.AZ_ENDPOINT }}
           signing-account-name: ${{ secrets.AZ_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZ_PROFILE }}
@@ -70,11 +70,11 @@ jobs:
 
       - name: Sign the setup
         uses: azure/artifact-signing-action@v2
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         with:
+          # Inputs, not env: the action sets AZURE_TENANT_ID and the others from these, also when they are empty.
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
           endpoint: ${{ secrets.AZ_ENDPOINT }}
           signing-account-name: ${{ secrets.AZ_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZ_PROFILE }}
