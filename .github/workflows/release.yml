@@ -1,5 +1,9 @@
-# Builds and signs KidsCtrl. A tag v<Version> (Directory.Build.props) also publishes a GitHub release.
+# Builds and signs KidsCtrl, and publishes the GitHub release v<Version> (Directory.Build.props) with its tag.
 # Assets: KidsCtrl-Setup-<v>.exe, kidsctrl-server-<v>-win-x64.zip and kidsctrl-server-<v>-linux-x64.tar.gz.
+#
+# To release: change <Version> in Directory.Build.props and push it to main. A push to main that changes the file
+# but not the version (the tag exists) builds nothing. Run workflow by hand: a test build, and with "publish" on
+# main, the release of a version that has none yet (for example after a failed run).
 #
 # Signing: Azure Artifact Signing, with an app registration's client secret. The job "windows" runs in the environment
 # "kids-ctrl-pub-release", which holds the secrets AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
@@ -11,33 +15,51 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [Directory.Build.props]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release v<Version> if it does not exist yet (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
-    environment: kids-ctrl-pub-release
+  version:
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          RELEASE=false
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "The tag v$VERSION exists, so there is no release to publish."
+          elif [ "$GITHUB_REF" = refs/heads/main ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ "$PUBLISH" = true ]; }; then
+            RELEASE=true
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    # A push builds only a new version. A run by hand always builds.
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    environment: kids-ctrl-pub-release
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-
-      - id: version
-        shell: bash
-        run: |
-          VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
-            echo "::error::The tag $GITHUB_REF_NAME does not match <Version>$VERSION</Version> in Directory.Build.props."
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build the client and the Windows server
         shell: bash
@@ -105,14 +127,14 @@ jobs:
             dist/server-win/e_sqlite3.dll
 
   package:
-    needs: windows
+    needs: [version, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
       attestations: write
     env:
-      VERSION: ${{ needs.windows.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -165,7 +187,8 @@ jobs:
           path: release/*
 
       - name: Publish the GitHub release
-        if: github.ref_type == 'tag'
+        if: needs.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/* --title "KidsCtrl $VERSION" --generate-notes
+        # Makes the tag v<Version> on the commit that this run built.
+        run: gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "KidsCtrl $VERSION" --generate-notes
