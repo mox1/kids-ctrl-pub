@@ -37,6 +37,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
+      # One build date for every program: the About boxes and the Windows Product version show it (Directory.Build.props).
+      build_date: ${{ steps.version.outputs.build_date }}
     steps:
       - uses: actions/checkout@v5
       - id: version
@@ -52,6 +54,7 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date -u '+%Y-%m-%d %H:%M:%SZ')" >> "$GITHUB_OUTPUT"
 
   windows:
     needs: version
@@ -67,11 +70,13 @@ jobs:
 
       - name: Build the client and the Windows server
         shell: bash
+        env:
+          BUILD_DATE: ${{ needs.version.outputs.build_date }}
         run: |
           for project in Agent Tray Setup; do
-            dotnet publish "client/KidsCtrl.$project" -c Release -p:PublishTrimmed=false -o dist/client
+            dotnet publish "client/KidsCtrl.$project" -c Release -p:PublishTrimmed=false -p:BuildDate="$BUILD_DATE" -o dist/client
           done
-          dotnet publish server/KidsCtrl.Server -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o dist/server-win
+          dotnet publish server/KidsCtrl.Server -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:BuildDate="$BUILD_DATE" -o dist/server-win
 
       # The programs in the setup's payload first: the setup's own signature must come after the payload.
       - name: Sign the client programs and the Windows server
@@ -139,6 +144,7 @@ jobs:
       attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      BUILD_DATE: ${{ needs.version.outputs.build_date }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -146,7 +152,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build the Linux server
-        run: dotnet publish server/KidsCtrl.Server -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o dist/server-linux
+        run: dotnet publish server/KidsCtrl.Server -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:BuildDate="$BUILD_DATE" -o dist/server-linux
 
       - uses: actions/download-artifact@v4
         with:

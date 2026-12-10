@@ -26,13 +26,13 @@ You need these items:
 - A Linux x86-64 or Windows 11 machine for the server. The children's PCs must be able to connect to it on TCP port 8443.
 - A Separate Windows 11 PC for each child.
 
-1. On the server machine, download the server package for [Windows](https://github.com/mox1/kids-ctrl-pub/releases/latest/download/kidsctrl-server-latest-win-x64.zip) or [Linux](https://github.com/mox1/kids-ctrl-pub/releases/latest/download/kidsctrl-server-latest-linux-x64.tar.gz) and unpack it. Older versions are on the [release page](https://github.com/mox1/kids-ctrl-pub/releases).
+1. On the server machine, download the server package for [Your OS](https://github.com/mox1/kids-ctrl-pub/releases/latest) and unpack it. 
 2. Start the server. On Windows, double-click `kidsctrl-server.exe` in the unpacked folder. On Linux, run `./kidsctrl-server`. The window shows the address of the parent page, for example `https://myserver:8443/`. Keep the window open. When you close it, the server stops.
 3. Open the firewall to allow connections to port 8443 on this machine.
 4. Open the parent page in your browser.  *WARNING* The first visitor becomes the administrator. The browser warns about the certificate because the server makes its own.
 5. Follow the steps in the browser to perform a quick setup. 
 6. On the parent page, click Add a PC. Write down the pairing code. The code works one time, for one hour.
-7. On the child's PC, open `https://<server>:8443/download` and download the client and run it. Follow the prompts to set the server url and pairing code. If Windows warns about the file, choose Keep, then More info › Run anyway. If the child's PC cannot open that page, download [KidsCtrl-Setup-latest.exe](https://github.com/mox1/kids-ctrl-pub/releases/latest/download/KidsCtrl-Setup-latest.exe) instead. Then enter the address of the server in the setup window.
+7. On the child's PC, open `https://<server>:8443/download` and download the client and run it. Follow the prompts to set the server url and pairing code. If Windows warns about the file, choose Keep, then More info › Run anyway. If the child's PC cannot open that page, download [KidsCtrl-Setup-latest.exe](https://github.com/mox1/kids-ctrl-pub/releases/latest) instead. Then enter the address of the server in the setup window.
 
 The client now reports to the server. The PC shows as Online on the parent page. 
 
