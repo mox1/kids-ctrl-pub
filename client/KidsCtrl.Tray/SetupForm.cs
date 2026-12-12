@@ -52,7 +52,7 @@ sealed class SetupForm : Window
     readonly Progress _finishBar = new(ContentWidth, 18) { Margin = new Pad(0, 10, 0, 8), Visible = false };
     readonly Button _pairAgain = new("Pair this PC with a different server…") { Align = Align.Left, Margin = new Pad(0, 14, 0, 4), Visible = false };
     readonly Label _timeZoneNote = new();
-    readonly Button _next = new(), _close = new();
+    readonly Button _next = new(), _close = new(), _help = new("Help", () => TrayContext.OpenHelp("/get-started/install-on-a-pc"));
     readonly UiTimer _pairTimeout, _progress;
     readonly IntPtr _bigIcon, _smallIcon;
     readonly string? _me = WindowsIdentity.GetCurrent().User?.Value;
@@ -148,7 +148,7 @@ sealed class SetupForm : Window
 
     Node BuildFooter()
     {
-        foreach (var button in new[] { _next, _close })
+        foreach (var button in new[] { _help, _next, _close })
         {
             button.MinSize = new Size(96, 30);
             button.Margin = new Pad(8, 0, 0, 0);
@@ -163,7 +163,7 @@ sealed class SetupForm : Window
             FillRect(dc, ref top, Brush(Color.FromArgb(160, 160, 160)));
             FillRect(dc, ref bottom, Brush(Color.White));
         });
-        return new Column(line, new Row(_next, _close) { Align = Align.Right, Margin = new Pad(12, 8, 12, 8) });
+        return new Column(line, new Row(_help, _next, _close) { Align = Align.Right, Margin = new Pad(12, 8, 12, 8) });
     }
 
     void BuildWelcome()

@@ -273,6 +273,11 @@
       "id": "microsoft",
       "description": "Microsoft: Windows' own help, downloads and account pages",
       "domains": [ "microsoft.com" ]
+    },
+    {
+      "id": "kidsctrl",
+      "description": "KidsCtrl: its home page and help site (support.kidsctrl.com).",
+      "domains": [ "kidsctrl.com" ]
     }
   ]
 }

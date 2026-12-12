@@ -64,3 +64,6 @@ mcp.local.json
 # Model output scratch files
 *.claude-output.md
 prompts/scratch/
+
+# wrangler dev: local KV, cache and logs of the Cloudflare Workers
+.wrangler/

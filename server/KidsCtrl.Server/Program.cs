@@ -14,6 +14,8 @@ kidsctrl-server - the KidsCtrl family server
   kidsctrl-server fingerprint       Show the HTTPS key fingerprint
   kidsctrl-server --version
 
+Help: https://support.kidsctrl.com
+
 Options (each one can also be an environment variable, which wins over the command line: KIDSCTRL_DATA,
 KIDSCTRL_PORT, KIDSCTRL_CERT, KIDSCTRL_KEY, KIDSCTRL_DOWNLOADS, KIDSCTRL_PROXY (commas or spaces between proxies),
 KIDSCTRL_LOG, KIDSCTRL_CODE_LAB, KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA, KIDSCTRL_DIAG_API_KEY):
