@@ -98,11 +98,54 @@ sudo KIDSCTRL_DATA=/var/lib/kidsctrl /opt/kidsctrl/kidsctrl-server set-password
 
 To show the fingerprint of the HTTPS key, run `kidsctrl-server fingerprint`. To show the version, run `kidsctrl-server --version`. To see all options, run `kidsctrl-server --help`.
 
-### Optional AI features
-There are a host of completely optional AI features, which are all disabled by default. They require you to obtain an OpenRouter API key. 
+### Optional  - AI features
+There are a host of *completely optional* AI features, which are all disabled by default. They are all powered through OpenRouter. To enable any of these sign up for OpenRouter and generate an API key.
 
-1. A kids safe simple LLM conversation feature is available (system prompt is configurable, in the server settings).
-2. A background service that categorizes the applications on the kids PC. AI that sorts programs into categories 
+1. A kids safe simple LLM conversation feature (called AI Chat) is available. The system prompt and LLM model are  configurable,  in the server settings.
+2. A background service that categorizes the applications on the kids PC. It utilizes OpenRouters decision API with a cheap model to put every program into 1 of 12 categories, generate a description and find a homepage url. Categorizing ~500 applications on our home instance costed roughly 5 cents USD.
+
+### Optional - Code Lab server / sandbox.
+
+Within the AI chat feature, there is a basic python program feature. If prompted to create a script or program, AI Chat can help via its simple IDE and a separate python code execution sandbox. For this to work, you will need a Linux environment to run a special code sandboxing program (gVistor). 
+
+The Code Lab server runs each Python program of a child in a new gVisor sandbox. gVisor puts its own kernel between the program and the machine. The sandbox has no network. When the program ends, the sandbox stops. The Code Lab is part of AI-Chat, so set up the OpenRouter key first.
+
+In the simplest setup, the Code Lab server and the KidsCtrl server run on the same Linux machine. These steps need Debian 12 or later, or Ubuntu 24.04 or later. They also need the KidsCtrl server as a service, from `sudo ./codelab-server/install.sh`.
+
+1. On the server machine, get the KidsCtrl source code. The release packages do not include the Code Lab server.
+   ```bash
+   git clone --depth 1 https://github.com/mox1/kids-ctrl-pub.git
+   ```
+2. Install the Code Lab server. The script installs gVisor, builds the root file system of the sandboxes, and starts the service `kidsctrl-codelab`. The first install takes about 5 minutes.
+   ```bash
+   cd kids-ctrl-pub/codelab-server
+   sudo sh install.sh
+   ```
+3. Make sure that the output of the script ends with `All checks passed.`
+4. Give the token of the Code Lab server to the KidsCtrl server. This command writes the file `/etc/kidsctrl-server.env`, which only root can read. If the file exists, the command replaces it.
+   ```bash
+   sudo sh -c '. /etc/kidsctrl-codelab.env && umask 077 && echo "KIDSCTRL_CODE_LAB=http://kidsctrl:$CODELAB_TOKEN@127.0.0.1:8000" > /etc/kidsctrl-server.env'
+   ```
+5. Let the KidsCtrl service read that file:
+   ```bash
+   sudo sed -i 's|^# EnvironmentFile=/etc/kidsctrl-server.env|EnvironmentFile=/etc/kidsctrl-server.env|' /etc/systemd/system/kidsctrl-server.service
+   ```
+6. Restart the KidsCtrl service:
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl restart kidsctrl-server
+   ```
+7. Run `journalctl -u kidsctrl-server -n 30`. Make sure that the log shows a line like `Code Lab  : http://127.0.0.1:8000/, runsc version release-20251110.0, 2 programs at once`.
+8. On the parent page, open Settings › AI. Make sure that the Code Lab server shows Online.
+
+Keep `CODELAB_LISTEN=127.0.0.1:8000` in `/etc/kidsctrl-codelab.env`. The token and the programs cross the connection as plain HTTP.
+
+If you start the KidsCtrl server yourself, give it `--code-lab http://kidsctrl:<token>@127.0.0.1:8000`. The token is `CODELAB_TOKEN` in `/etc/kidsctrl-codelab.env`.
+
+If the KidsCtrl server runs on Windows or in Docker, put the Code Lab server on a Linux machine of its own. Connect the two machines through a private tunnel, for example WireGuard or Tailscale. A separate machine also keeps the programs of the children away from the KidsCtrl server. `codelab-server/README.md` explains this setup, its settings, and the limits of each sandbox.
+
+## Get help
+
+Go to the support site at [https://support.kidsctrl.com](https://support.kidsctrl.com) for help with KidsCtrl. You can also [open an issue on GitHub](https://github.com/mox1/kids-ctrl-pub/issues) to report a bug or ask a question.
 
 ## License
 
