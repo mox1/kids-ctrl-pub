@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KidsCtrl.Client;
 using KidsCtrl.Shared;
@@ -398,6 +400,7 @@ sealed class TrayContext : IDisposable
             Item("Set up this PC…", OpenSetup);
         }
         Separator();
+        Item("Help", () => OpenHelp());
         Item("About KidsCtrl", ShowAbout);
 
         // The hidden window comes to the front first, or the menu would not close when the child clicks elsewhere.
@@ -423,10 +426,18 @@ sealed class TrayContext : IDisposable
             Ui.Message("Setting up this PC needs an administrator's approval.", "KidsCtrl", MB_OK | MB_ICONINFORMATION);
     }
 
+    /// <summary>A page of the help site in the default browser. explorer.exe hands it to the signed-in user's shell, so
+    /// the browser does not run elevated when the setup window asks.</summary>
+    internal static void OpenHelp(string path = "")
+    {
+        try { Process.Start(new ProcessStartInfo("explorer.exe", "\"https://support.kidsctrl.com" + path + "\""))?.Dispose(); }
+        catch (Win32Exception) { }
+    }
+
     void ShowAbout()
     {
         var text = _status is { } s
-            ? $"KidsCtrl {s.AgentVersion}{(s.AgentBuildDate is { } built ? $", built {built.LocalDateTime:yyyy-MM-dd HH:mm}" : "")}\nPC: {s.DeviceName}\n{(s.Registered ? $"Server: {s.ServerUrl}\nPolicy revision {s.Revision}, mode {(s.Mode is {} m ? KcJson.EnumName(m) : "?")}" : "Not set up")}\n\nA parental-control app designed and developed by Mox Systems. For more information visit https://future.placeholder/"
+            ? $"KidsCtrl {s.AgentVersion}{(s.AgentBuildDate is { } built ? $", built {built.LocalDateTime:yyyy-MM-dd HH:mm}" : "")}\nPC: {s.DeviceName}\n{(s.Registered ? $"Server: {s.ServerUrl}\nPolicy revision {s.Revision}, mode {(s.Mode is {} m ? KcJson.EnumName(m) : "?")}" : "Not set up")}\n\nA parental-control app designed and developed by Mox Systems. For more information visit https://kidsctrl.com/"
             : "KidsCtrl is starting…";
         Ui.Message(text, "About KidsCtrl", MB_OK | MB_ICONINFORMATION);
     }

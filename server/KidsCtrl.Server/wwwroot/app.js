@@ -189,6 +189,10 @@ function confirmDialog(title, text, okLabel, onOk, { danger = false } = {}) {
 // ---- help -----------------------------------------------------------------------
 // The "?" button next to a setting opens a short help text in a dialog. The texts are in help.js (HELP), one topic each.
 
+// The help site (support/ in this repo). Its links open in a new tab.
+const SUPPORT = "https://support.kidsctrl.com";
+const helpLink = (path, text) => el("a", { href: SUPPORT + path, target: "_blank", rel: "noopener" }, text);
+
 // Text with [words](https://address) links, as text nodes and links (never as HTML).
 function linkedText(text) {
   const parts = text.split(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/);
@@ -205,6 +209,7 @@ function helpButton(topic) {
       help.points ? el("ul", { class: "help-points" }, ...help.points.map((t) => el("li", {}, ...linkedText(t)))) : null,
       help.steps ? el("ol", { class: "steps-list" }, ...help.steps.map((t) => el("li", {}, ...linkedText(t)))) : null,
       ...(help.notes || []).map((t) => el("p", { class: "small muted" }, ...linkedText(t))),
+      help.more ? el("p", {}, helpLink(help.more, "Read more on the help site")) : null,
       el("div", { class: "row mt" }, el("button", { class: "primary", onclick: () => close() }, "Close")));
     close.box.classList.add("help");
   } }, "?");
@@ -245,7 +250,7 @@ async function renderLogin() {
     el("label", { class: "field" }, el("span", { text: "Username" }), user),
     el("label", { class: "field" }, el("span", { text: "Password" }), pw),
     msg, btn,
-    el("div", { class: "small muted mt", text: "Forgot the password? On the server run: kidsctrl-server set-password" }),
+    el("div", { class: "small muted mt" }, "Forgot the password? On the server run: kidsctrl-server set-password. ", helpLink("/account/forgot-password", "Help")),
     el("div", { class: "small muted", text: "Server " + (session.serverVersion || "") + (session.selfSigned ? " · its own certificate" : "") }),
   );
   form.addEventListener("submit", async (e) => {
@@ -1212,10 +1217,21 @@ async function renderHelp() {
   show(el("div", { class: "help-page" },
     el("div", { class: "pagehead" }, el("div", {}, el("h2", { text: "Help" }),
       el("p", { class: "lede", text: "Need some assistance? Start Here!" }))),
+    helpSiteCard(),
     diag.on ? reportCard(diag.email) : el("div", { class: "card" }, el("h3", { text: "Report a problem" }),
       el("p", {}, "Open an issue on ", el("a", { href: GITHUB_ISSUES, target: "_blank", rel: "noopener" }, "GitHub"),
         ". Tell us what you were doing when the problem happened, what you expected, and what actually happened."),
       el("p", { class: "small muted", text: "Lines from Settings › Server log and from a PC's debugging log help us. Before you paste them, remove the names that you do not want to show. GitHub issues are public." }))));
+}
+
+// Help: a search box that opens the help site's search in a new tab, and links to its home and FAQ.
+function helpSiteCard() {
+  const q = el("input", { type: "search", placeholder: "For example: allow a game", "aria-label": "Search the help" });
+  const search = (e) => { e.preventDefault(); window.open(SUPPORT + "/" + (q.value.trim() ? "?q=" + encodeURIComponent(q.value.trim()) : ""), "_blank", "noopener"); };
+  return el("form", { class: "card", onsubmit: search }, el("h3", { text: "Help articles" }),
+    el("p", { class: "small muted", text: "Short answers with steps, on support.kidsctrl.com." }),
+    el("div", { class: "row" }, q, el("button", { class: "primary" }, "Search")),
+    el("p", { class: "small" }, helpLink("/", "All help topics"), " · ", helpLink("/faq", "Questions parents ask")));
 }
 
 // The report form: the parent's words and an email for the answer. The server adds its log, the PCs' debugging logs and
@@ -2293,6 +2309,7 @@ async function addPcDialog() {
         : el("a", { href: "/download", target: "_blank", rel: "noopener", class: "code", text: downloadUrl }),
       " (no sign-in needed)."),
     el("p", { class: "small", text: "2. In the setup window, enter this code. It works once, for an hour." }),
+    el("p", { class: "small" }, helpLink("/get-started/install-on-a-pc", "Step-by-step help")),
     el("div", { class: "spread kv" }, el("span", { class: "muted small", text: "Server address" }),
       local ? el("span", { class: "small", text: "this server's name or IP address on your network, port " + (location.port || "443") })
         : el("span", { class: "code", text: named || location.host })),

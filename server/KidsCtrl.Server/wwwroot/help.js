@@ -6,6 +6,7 @@
 //   points  a list of the choices or parts, each "Name: what it does" (optional)
 //   steps   numbered steps (optional)
 //   notes   small paragraphs at the end (optional)
+//   more    the path of an article on the help site, support.kidsctrl.com (optional)
 // A link is [the words](https://the address). It opens in a new tab.
 //
 // To add help: add a topic here, then put helpButton("topicName") next to the setting in app.js. A card gets its "?"
@@ -33,6 +34,7 @@ const HELP = {
 
   timeZone: {
     title: "Family time zone",
+    more: "/problems/locked-early",
     intro: [
       "The time zone that your family lives in. Downtime follows it, and the AI helper uses it for the date and time.",
     ],
@@ -62,6 +64,7 @@ const HELP = {
 
   certificate: {
     title: "HTTPS certificate",
+    more: "/get-started/free-version",
     intro: [
       "The parent page and the PCs talk to this server over HTTPS. Each PC remembers the server's key when you pair it, so no other computer can act as the server.",
     ],
@@ -79,6 +82,7 @@ const HELP = {
 
   websiteCategories: {
     title: "Website categories",
+    more: "/apps-websites/block-websites",
     intro: [
       "Cloudflare sorts websites into categories, for example Education, Gaming, Social Networks and Adult Themes. With categories, you block or allow a whole group of websites at once, instead of one website at a time.",
     ],
@@ -102,6 +106,7 @@ const HELP = {
 
   account: {
     title: "Your account",
+    more: "/account/forgot-password",
     intro: [
       "The parent account that signs in to this page.",
     ],
@@ -114,6 +119,7 @@ const HELP = {
 
   notifications: {
     title: "Notifications",
+    more: "/notifications/phone-app",
     intro: [
       "KidsCtrl tells you when a child asks for something (more time, a program, a website, an unlock), when a new program shows up, and when there is a problem. All of it appears under the bell in the top bar.",
     ],
@@ -131,6 +137,7 @@ const HELP = {
 
   downloads: {
     title: "Downloads",
+    more: "/get-started/install-on-a-pc",
     intro: [
       "The files that a child's PC needs, from this server. Open the address on the child's PC and download them there. That page needs no sign-in.",
     ],
@@ -145,6 +152,7 @@ const HELP = {
 
   clientUpdates: {
     title: "KidsCtrl updates",
+    more: "/account/updates",
     intro: [
       "When you update this server, KidsCtrl on each PC updates itself to the same version. It is on by default.",
     ],
@@ -183,6 +191,7 @@ const HELP = {
 
   serverLog: {
     title: "Server log",
+    more: "/problems/report-a-problem",
     intro: [
       "What the server did since it started: its last lines, newest at the bottom. Use it to find out why something did not work.",
     ],
@@ -199,6 +208,7 @@ const HELP = {
 
   about: {
     title: "About this server",
+    more: "/problems/report-a-problem",
     intro: [
       "Facts about this server, for when you need help or move the server to another computer.",
     ],
@@ -212,6 +222,7 @@ const HELP = {
 
   yourPcs: {
     title: "Your PCs",
+    more: "/get-started/install-on-a-pc",
     intro: [
       "Each PC that KidsCtrl looks after. A green dot means that the PC checked in during the last 30 minutes.",
     ],
@@ -225,6 +236,7 @@ const HELP = {
 
   unlockPassword: {
     title: "Unlock password",
+    more: "/screen-time/unlock-password",
     intro: [
       "A password for parents, typed on a child's PC. It is the same on all your PCs. Pick one that your children do not know.",
     ],
@@ -262,6 +274,7 @@ const HELP = {
 
   firefox: {
     title: "Firefox",
+    more: "/apps-websites/other-browsers",
     intro: [
       "KidsCtrl manages Firefox. Website filtering, the YouTube settings and website activity work only in Firefox. On a PC without Firefox, children can visit any website in any browser.",
     ],
@@ -278,6 +291,7 @@ const HELP = {
 
   browsers: {
     title: "Browser settings",
+    more: "/apps-websites/other-browsers",
     intro: [
       "These settings apply to the web browsers on the PC. Website filtering, the YouTube settings and website activity work only in Firefox, so KidsCtrl recommends Firefox only.",
     ],
@@ -296,6 +310,7 @@ const HELP = {
 
   cloudflareToken: {
     title: "How to get a Cloudflare API token",
+    more: "/apps-websites/block-websites",
     intro: [
       "Website categories use Cloudflare Gateway. A family account is free.",
     ],
