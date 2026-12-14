@@ -3,9 +3,9 @@ Copyright 2026 MoxSystems LLC
 KidsCtrl is licensed under the Elastic License 2.0, below. MoxSystems LLC is the licensor.
 
 Third-party components keep their own licenses:
-- server/KidsCtrl.Server/wwwroot/chat/codemirror.js: CodeMirror, MIT License (the notice is in the file's first line).
-- server/KidsCtrl.Server/wwwroot/fonts/: Lexend and Atkinson Hyperlegible Mono, SIL Open Font License 1.1 (the
-  license files are in that folder).
+- server/KidsCtrl.Server/wwwroot/chat/codemirror.js: CodeMirror, MIT License.
+- server/KidsCtrl.Server/wwwroot/qrcode.js: qrcode-generator by Kazuhiko Arase, MIT License.
+- server/KidsCtrl.Server/wwwroot/fonts/: Lexend and Atkinson Hyperlegible Mono, SIL Open Font License 1.1.
 
 -------------------------------------------------------------------------------
 
