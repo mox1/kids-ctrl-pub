@@ -53,6 +53,12 @@ public sealed class ServerOptions
     public string? DiagApiKey { get; set; }
     /// <summary>Tests: a fake diag.kidsctrl.com (null = the real one).</summary>
     public HttpMessageHandler? DiagHandler { get; set; }
+    /// <summary>--zoho-api-key: a ZeptoMail Send Mail token. With <see cref="PublicUrl"/>, KidsCtrl sends email (<see cref="Mail"/>).</summary>
+    public string? ZohoApiKey { get; set; }
+    /// <summary>--public-url: the address parents open, for example https://kids.example.com/. The links in emails start with it.</summary>
+    public Uri? PublicUrl { get; set; }
+    /// <summary>Tests: a fake ZeptoMail (null = the real one).</summary>
+    public HttpMessageHandler? MailHandler { get; set; }
     /// <summary>Tests: a fake Code Lab server (null = <see cref="CodeLabUrl"/>).</summary>
     public HttpMessageHandler? CodeLabHandler { get; set; }
     /// <summary>A push that times out is tried once more.</summary>

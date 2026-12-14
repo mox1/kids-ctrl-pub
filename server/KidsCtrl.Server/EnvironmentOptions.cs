@@ -6,7 +6,7 @@ namespace KidsCtrl.Server;
 /// </summary>
 public static class EnvironmentOptions
 {
-    public static readonly string[] Names = ["data", "port", "cert", "key", "downloads", "proxy", "log", "code-lab", "use-hash-to-enrich-pgrm-data", "diag-api-key"];
+    public static readonly string[] Names = ["data", "port", "cert", "key", "downloads", "proxy", "log", "code-lab", "use-hash-to-enrich-pgrm-data", "diag-api-key", "zoho-api-key", "public-url"];
 
     public static string Variable(string option) => "KIDSCTRL_" + option.ToUpperInvariant().Replace('-', '_');
 

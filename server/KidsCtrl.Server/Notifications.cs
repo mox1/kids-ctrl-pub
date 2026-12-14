@@ -287,8 +287,8 @@ public sealed class Notifications(Store store, PolicyService policy, WebPush pus
                     store.PushResult(sub.Id, paused, Now);
                     outcomes.Add(new(sub.Id, WebPush.ServiceName(sub.Endpoint), false, false, paused));
                 }
-                log.LogWarning("Not pushing notification {Id} to {Count} browser(s) of {User}: no usable email on the account ({Email})",
-                    n.Id, subs.Count, parent.Username, parent.Email ?? "none");
+                log.LogWarning("Not pushing notification {Id} to {Count} browser(s) of {User}: push services refuse that email",
+                    n.Id, subs.Count, parent.Email);
                 continue;
             }
             var view = View(n, parent.Id);
@@ -308,13 +308,13 @@ public sealed class Notifications(Store store, PolicyService policy, WebPush pus
                 else if (result.Gone)
                 {
                     store.DeletePushSubscription(null, sub.Id, null);
-                    log.LogInformation("Removed browser {Sub} ({Service}) of {User}: {Error}", sub.Id, service, parent.Username, result.Error);
+                    log.LogInformation("Removed browser {Sub} ({Service}) of {User}: {Error}", sub.Id, service, parent.Email, result.Error);
                 }
                 else
                 {
                     store.PushResult(sub.Id, result.Error, Now);
                     log.LogWarning("Push of notification {Id} to browser {Sub} ({Service}) of {User} failed after {Ms} ms: {Error}",
-                        n.Id, sub.Id, service, parent.Username, ms, result.Error);
+                        n.Id, sub.Id, service, parent.Email, ms, result.Error);
                 }
                 outcomes.Add(new(sub.Id, service, result.Ok, result.Gone, result.Error));
             }

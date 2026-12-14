@@ -8,9 +8,11 @@ const string Usage = """
 kidsctrl-server - the KidsCtrl family server
 
   kidsctrl-server [run] [options]   Start the server (HTTPS; the parent's page is at https://<this host>:<port>/)
-  kidsctrl-server set-password [--user <name>]
-                                    Set a parent account's password, e.g. a forgotten one (asks twice; or pipe it
-                                    in). Signs that account out everywhere. The first account is made on the page.
+  kidsctrl-server set-password --email <address> [--password <password>]
+                                    Set a parent's password, e.g. a forgotten one, and sign that parent out
+                                    everywhere. Creates the parent if no parent has that email (a new server then
+                                    skips its first-run page). Without --password: with --zoho-api-key, emails the
+                                    parent a link to choose one; otherwise asks twice (or reads it from a pipe)
   kidsctrl-server fingerprint       Show the HTTPS key fingerprint
   kidsctrl-server --version
 
@@ -18,7 +20,8 @@ Help: https://support.kidsctrl.com
 
 Options (each one can also be an environment variable, which wins over the command line: KIDSCTRL_DATA,
 KIDSCTRL_PORT, KIDSCTRL_CERT, KIDSCTRL_KEY, KIDSCTRL_DOWNLOADS, KIDSCTRL_PROXY (commas or spaces between proxies),
-KIDSCTRL_LOG, KIDSCTRL_CODE_LAB, KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA, KIDSCTRL_DIAG_API_KEY):
+KIDSCTRL_LOG, KIDSCTRL_CODE_LAB, KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA, KIDSCTRL_DIAG_API_KEY, KIDSCTRL_ZOHO_API_KEY,
+KIDSCTRL_PUBLIC_URL):
   --data <dir>    Data folder: database, keys, certificate. Default: /var/lib/kidsctrl when run as root, else
                   ~/.local/share/kidsctrl (on Windows %LOCALAPPDATA%\kidsctrl)
   --port <n>      HTTPS port (default 8443)
@@ -41,6 +44,10 @@ KIDSCTRL_LOG, KIDSCTRL_CODE_LAB, KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA, KIDSCTRL
                   and the logs of the server and the PCs there. diag.kidsctrl.com emails them to KidsCtrl's makers.
                   Without it, the Help page asks the parent to report the problem on GitHub. Use the variable:
                   other accounts on this machine can see a command line
+  --zoho-api-key <token>  A ZeptoMail Send Mail token. With --public-url, KidsCtrl emails parents: password reset
+                  links (Reset password on the sign-in page), invitations (Settings › Parents), and a note when a
+                  password changes. Use the variable: other accounts on this machine can see a command line
+  --public-url <url>  The address parents open, e.g. https://kids.example.com. The links in emails start with it
 """;
 
 // The same text and numbers everywhere: the Windows build carries ICU (for IANA time zone names), and would otherwise
@@ -53,7 +60,7 @@ FileLog? logFile = null;
 var built = ApiVersion.BuildDate is { } buildDate ? $", built {buildDate:yyyy-MM-dd HH:mm} UTC" : "";
 try
 {
-    string? command = null, user = null;
+    string? command = null, email = null, password = null;
     var o = new ServerOptions
     {
         DataDir = Environment.UserName == "root" ? "/var/lib/kidsctrl"
@@ -82,7 +89,13 @@ try
                 o.UseHashToEnrichPgrmData = bool.TryParse(Value(), out var hash) ? hash : throw new ArgumentException("--use-hash-to-enrich-pgrm-data must be true or false.");
                 break;
             case "--diag-api-key": o.DiagApiKey = Value(); break;
-            case "--user": user = Value(); break;
+            case "--zoho-api-key": o.ZohoApiKey = Value(); break;
+            case "--public-url":
+                o.PublicUrl = Uri.TryCreate(Value(), UriKind.Absolute, out var url) && url.Scheme is "https" or "http" && url.AbsolutePath == "/" && url.Query == ""
+                    ? url : throw new ArgumentException("--public-url must look like https://kids.example.com (no path).");
+                break;
+            case "--email": email = Value(); break;
+            case "--password": password = Value(); break;
             case "run" or "set-password" or "fingerprint" when command is null: command = args[i]; break;
             default: throw new ArgumentException($"Unknown argument '{args[i]}'. Run with --help.");
         }
@@ -92,19 +105,39 @@ try
     {
         case "set-password":
         {
+            if (email is null) throw new ArgumentException("Say whose password: set-password --email <address> [--password <password>]");
+            try { email = AdminValidation.ParentEmail(email); } catch (AdminException ex) { throw new ArgumentException(ex.Message); }
             var store = new Store(ServerApp.OpenDatabase(o));
-            var accounts = store.ListParents();
-            if (accounts.Count == 0)
-                throw new ArgumentException($"This server ({o.DataDir}) has no account yet. Open the parent page (https://<this host>:{o.Port}/) to create the administrator.");
-            var account = user is null
-                ? accounts.Count == 1 ? accounts[0] : throw new ArgumentException($"Say whose password: --user {string.Join(" | --user ", accounts.Select(a => a.Username))}")
-                : store.GetParentByName(user) ?? throw new ArgumentException($"No account named '{user}'. Accounts: {string.Join(", ", accounts.Select(a => a.Username))}");
-            var pw = ReadPassword($"New password for {account.Username}: ");
-            if (pw.Length < AdminValidation.MinParentPassword) throw new ArgumentException($"Use at least {AdminValidation.MinParentPassword} characters.");
-            if (!Console.IsInputRedirected && ReadPassword("Again: ") != pw) throw new ArgumentException("The passwords don't match.");
-            store.SetParentPassword(account.Id, PasswordHash.Create(pw));
-            Console.WriteLine($"Password set for {account.Username} ({o.DataDir}). That account's sessions were signed out.");
-            return 0;
+            var mail = new Mail(o);
+            var now = DateTimeOffset.UtcNow;
+            var account = store.GetParentByEmail(email);
+            try
+            {
+                if (password is null && !string.IsNullOrWhiteSpace(o.ZohoApiKey))
+                {
+                    if (!mail.On) throw new ArgumentException($"Can't email a link: {mail.Problem}. Or give --password.");
+                    account ??= store.AddParent(email, "", now, ViewModes.Simple)!;
+                    var invite = account.PasswordHash.Length == 0;
+                    await mail.SendLinkAsync(store, account, now, null, default);
+                    Console.WriteLine($"Emailed {account.Email} a link to choose {(invite ? "a password" : "a new password")} ({o.DataDir}). " +
+                        $"It works for {(invite ? $"{Mail.InviteValid.TotalDays:0} days" : $"{Mail.ResetValid.TotalMinutes:0} minutes")}.");
+                    return 0;
+                }
+                var pw = password ?? ReadPassword($"New password for {email}: ");
+                if (pw.Length < AdminValidation.MinParentPassword) throw new ArgumentException($"Use at least {AdminValidation.MinParentPassword} characters.");
+                if (password is null && !Console.IsInputRedirected && ReadPassword("Again: ") != pw) throw new ArgumentException("The passwords don't match.");
+                if (account is null)
+                {
+                    store.AddParent(email, PasswordHash.Create(pw), now, ViewModes.Simple);
+                    Console.WriteLine($"Created the parent {email} ({o.DataDir}).");
+                    return 0;
+                }
+                store.SetParentPassword(account.Id, PasswordHash.Create(pw));
+                Console.WriteLine($"Password set for {account.Email} ({o.DataDir}). That parent's sessions were signed out.");
+                if (mail.On && account.PasswordHash.Length > 0) await mail.SendChangedAsync(account, now, default);
+                return 0;
+            }
+            catch (HttpRequestException ex) { throw new ArgumentException($"The email could not be sent: {ex.Message}"); }
         }
         case "fingerprint":
         {
@@ -135,6 +168,8 @@ try
             if (o.Proxies.Count > 0) Say($"  Proxies   : {string.Join(", ", o.Proxies)} (visitors' addresses from {Proxies.CfConnectingIp} / {Proxies.ForwardedFor})");
             Say($"  Code Lab  : {app.Services.GetRequiredService<CodeLab>().StatusAsync(default).GetAwaiter().GetResult()}");
             Say($"  Bug reports: {(string.IsNullOrWhiteSpace(o.DiagApiKey) ? "on GitHub (no --diag-api-key)" : "sent to " + Diagnostics.Endpoint.Host)}");
+            var mail = app.Services.GetRequiredService<Mail>();
+            Say($"  Email     : {(mail.On ? $"ZeptoMail, from {Mail.From}, links to {o.PublicUrl}" : $"off ({mail.Problem}): Reset password and invitations need it")}");
             if (store.CountParents() == 0)
                 Say("  First run : open the parent page to create the administrator account.");
             app.Run();

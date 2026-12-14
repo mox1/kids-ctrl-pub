@@ -26,6 +26,8 @@ public static class AdminEndpoints
         admin.MapGet("/session", Session);
         admin.MapPost("/login", Login).RequireRateLimiting("login").MaxBody(BodyLimits.Anonymous);
         admin.MapPost("/setup", Setup).RequireRateLimiting("login").MaxBody(BodyLimits.Anonymous);
+        admin.MapPost("/password-reset", RequestReset).RequireRateLimiting("reset").MaxBody(BodyLimits.Anonymous);
+        admin.MapPost("/password-reset/confirm", ConfirmReset).RequireRateLimiting("login").MaxBody(BodyLimits.Anonymous);
         admin.MapPost("/logout", (Func<HttpContext, Task<IResult>>)Logout);
 
         var api = admin.MapGroup("").RequireAuthorization("parent");
@@ -86,7 +88,10 @@ public static class AdminEndpoints
             Results.Ok(new DiagnosticsView(diag.On, diag.On ? CurrentAccount(ctx, store).Email : null)));
         api.MapGet("/diagnostics/package", DiagnosticsPackage).RequireRateLimiting("download");
         api.MapPost("/diagnostics/report", SendReport).RequireRateLimiting("report");
-        api.MapPatch("/account", PatchAccount);
+        api.MapPatch("/account", PatchAccount).RequireRateLimiting("login");
+        api.MapGet("/parents", ListParents);
+        api.MapPost("/parents", InviteParent).RequireRateLimiting("login");
+        api.MapDelete("/parents/{id:long}", RemoveParent);
         api.MapPut("/account/view-mode", PutViewMode);
         api.MapGet("/onboarding", (HttpContext ctx, Store store) => Results.Ok(Onboarding.View(store, CurrentAccount(ctx, store).Id)));
         api.MapPost("/onboarding/flags", SetOnboardingFlag);
@@ -136,12 +141,12 @@ public static class AdminEndpoints
 
     // ------------------------------------------------------------------ session
 
-    static IResult Session(HttpContext ctx, Store store, ServerKeys keys)
+    static IResult Session(HttpContext ctx, Store store, ServerKeys keys, Mail mail)
     {
         bool loggedIn = ctx.User.Identity?.IsAuthenticated == true;
         return Results.Ok(new SessionView(
             LoggedIn: loggedIn,
-            Username: loggedIn ? ctx.User.Identity!.Name : null,
+            Email: loggedIn ? ctx.User.Identity!.Name : null,
             FirstRun: store.CountParents() == 0,
             OnboardingNeeded: loggedIn && store.GetSetting(PolicyService.OnboardingSetting) is null && store.ListDevices().Count == 0,
             ServerVersion: ApiVersion.ProductVersion.ToString(),
@@ -149,26 +154,28 @@ public static class AdminEndpoints
             Fingerprint: Pairing.Fingerprint(keys.TlsKeyHash),
             SelfSigned: keys.SelfSigned,
             Synced: loggedIn && store.Synced(),
-            ViewMode: loggedIn && long.TryParse(ctx.User.FindFirst(AccountClaim)?.Value, out var uid) ? store.GetParent(uid)?.ViewMode : null));
+            ViewMode: loggedIn && long.TryParse(ctx.User.FindFirst(AccountClaim)?.Value, out var uid) ? store.GetParent(uid)?.ViewMode : null,
+            ResetByEmail: mail.On));
     }
 
-    // Used when the username is unknown, so that a wrong name takes as long as a wrong password.
+    // Used when the email is unknown (or the parent has no password yet), so that it takes as long as a wrong password.
     static readonly string DummyHash = PasswordHash.Create(Guid.NewGuid().ToString());
+
+    /// <summary>Clipped and without control characters, so that what someone typed cannot add lines to the log.</summary>
+    static string Typed(string? s) => new((s ?? "").Trim().Take(64).Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
 
     static async Task<IResult> Login(HttpContext ctx, LoginBody body, Store store, ILogger<LoginBody> log)
     {
         if (store.CountParents() == 0) throw AdminException.Conflict("This server has no account yet. Reload the page to create the administrator.");
-        var account = string.IsNullOrWhiteSpace(body.Username) ? null : store.GetParentByName(body.Username.Trim());
-        bool ok = PasswordHash.Verify(body.Password ?? "", account?.PasswordHash ?? DummyHash);
+        var account = string.IsNullOrWhiteSpace(body.Email) ? null : store.GetParentByEmail(body.Email.Trim());
+        bool ok = PasswordHash.Verify(body.Password ?? "", account?.PasswordHash is { Length: > 0 } hash ? hash : DummyHash);
         if (account is null || !ok || string.IsNullOrEmpty(body.Password))
         {
-            // Clipped and without control characters, so that it cannot add lines to the log.
-            var typed = new string((body.Username ?? "").Trim().Take(64).Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
-            log.LogWarning("Failed sign-in as '{Username}' from {Address}", typed, ctx.Connection.RemoteIpAddress);
-            throw new AdminException(401, "Wrong username or password.");
+            log.LogWarning("Failed sign-in as '{Email}' from {Address}", Typed(body.Email), ctx.Connection.RemoteIpAddress);
+            throw new AdminException(401, "Wrong email or password.");
         }
         await SignInAsync(ctx, account);
-        log.LogInformation("{Username} signed in from {Address}", account.Username, ctx.Connection.RemoteIpAddress);
+        log.LogInformation("{Email} signed in from {Address}", account.Email, ctx.Connection.RemoteIpAddress);
         return Results.NoContent();
     }
 
@@ -178,13 +185,12 @@ public static class AdminEndpoints
     /// </summary>
     static async Task<IResult> Setup(HttpContext ctx, SetupBody body, Store store, ServerOptions o, ILogger<SetupBody> log)
     {
-        var username = AdminValidation.Username(body.Username);
+        var email = AdminValidation.ParentEmail(body.Email);
         var password = AdminValidation.ParentPassword(body.Password);
-        var email = AdminValidation.Email(body.Email);
         // A new family starts with the Simple view, where Getting started runs.
-        var account = store.AddFirstAdmin(username, email, PasswordHash.Create(password), Now(o), ViewModes.Simple)
+        var account = store.AddFirstAdmin(email, PasswordHash.Create(password), Now(o), ViewModes.Simple)
                       ?? throw AdminException.Conflict("This server already has an administrator. Sign in instead.");
-        log.LogInformation("First administrator created: {Username}, from {Address}", account.Username, ctx.Connection.RemoteIpAddress);
+        log.LogInformation("First administrator created: {Email}, from {Address}", account.Email, ctx.Connection.RemoteIpAddress);
         await SignInAsync(ctx, account);
         return Results.NoContent();
     }
@@ -195,7 +201,7 @@ public static class AdminEndpoints
     /// </summary>
     static Task SignInAsync(HttpContext ctx, ParentRow account) => ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
         new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, account.Username), new Claim(AccountClaim, account.Id.ToString()),
+            [new Claim(ClaimTypes.Name, account.Email), new Claim(AccountClaim, account.Id.ToString()),
              new Claim(PasswordVersionClaim, account.PasswordVersion.ToString())],
             CookieAuthenticationDefaults.AuthenticationScheme)),
         new AuthenticationProperties { IsPersistent = true });
@@ -217,7 +223,7 @@ public static class AdminEndpoints
     {
         var me = CurrentAccount(ctx, store);
         return Results.Ok(new ServerSettingsView(policy.Hostname(), policy.ServerAddress(), o.Port, policy.FamilyTimeZone(),
-            PolicyService.ServerTimeZone(), Now(o), me.Username, me.Email, ApiVersion.ProductVersion.ToString(),
+            PolicyService.ServerTimeZone(), Now(o), me.Email, ApiVersion.ProductVersion.ToString(),
             Pairing.Fingerprint(keys.TlsKeyHash), keys.SelfSigned, o.DataDir,
             Synced: store.Synced(),
             SyncOpen: store.SyncChoice() is null && store.GetSetting(PolicyService.OnboardingSetting) is null && store.ListDevices().Count == 0,
@@ -276,7 +282,7 @@ public static class AdminEndpoints
         catch (CertificateProblemException ex) { throw AdminException.BadRequest(ex.Message); }
         var c = saved.Certificate;
         log.LogInformation("{Username} saved an HTTPS certificate from {Address}: {Subject}, issued by {Issuer}, for {Names}, valid until {NotAfter:yyyy-MM-dd}, key {Key}; with {Chain} more in its chain. Every connection gets it; the server's own certificate is deleted",
-            me.Username, ctx.Connection.RemoteIpAddress, c.Subject, c.Issuer, string.Join(", ", saved.Names), c.NotAfter.ToUniversalTime(),
+            me.Email, ctx.Connection.RemoteIpAddress, c.Subject, c.Issuer, string.Join(", ", saved.Names), c.NotAfter.ToUniversalTime(),
             Pairing.Fingerprint(saved.KeyHash), saved.Chain.Count);
         return Results.Ok(CertificateSettings(keys, policy, o));
     }
@@ -286,7 +292,7 @@ public static class AdminEndpoints
         var me = CurrentAccount(ctx, store);
         if (keys.RemoveUploaded())
             log.LogInformation("{Username} removed the HTTPS certificate from Settings, from {Address}: every connection gets a new certificate of the server's own, key {Key}",
-                me.Username, ctx.Connection.RemoteIpAddress, Pairing.Fingerprint(keys.TlsKeyHash));
+                me.Email, ctx.Connection.RemoteIpAddress, Pairing.Fingerprint(keys.TlsKeyHash));
         return Results.Ok(CertificateSettings(keys, policy, o));
     }
 
@@ -303,7 +309,7 @@ public static class AdminEndpoints
         if (description.Length == 0) throw AdminException.BadRequest("Tell us what went wrong.");
         if (description.Length > Diagnostics.MaxDescription) throw AdminException.BadRequest($"Use at most {Diagnostics.MaxDescription:N0} characters.");
         var email = AdminValidation.Email(body.Email);
-        var who = CurrentAccount(ctx, store).Username;
+        var who = CurrentAccount(ctx, store).Email;
         try
         {
             var id = await diag.SendAsync(description, email, ct);
@@ -339,7 +345,7 @@ public static class AdminEndpoints
         if (body.AutoUpdate is { } auto && auto != AutoUpdate.On(store))
         {
             if (auto) store.DeleteSetting(AutoUpdate.OffSetting); else store.SetSetting(AutoUpdate.OffSetting, "1");
-            log.LogInformation("{Username} turned automatic KidsCtrl updates {State}", CurrentAccount(ctx, store).Username, auto ? "on" : "off");
+            log.LogInformation("{Username} turned automatic KidsCtrl updates {State}", CurrentAccount(ctx, store).Email, auto ? "on" : "off");
             if (!auto) await policy.WithdrawAutoUpdatesAsync();
         }
         var changes = new List<string>();
@@ -381,10 +387,16 @@ public static class AdminEndpoints
         return Results.NoContent();
     }
 
-    static IResult PatchAccount(HttpContext ctx, AccountPatch body, Store store)
+    /// <summary>A new email to sign in with. It needs the password, because the email is where password resets go.</summary>
+    static async Task<IResult> PatchAccount(HttpContext ctx, AccountPatch body, Store store, ILogger<AccountPatch> log)
     {
         var me = CurrentAccount(ctx, store);
-        store.SetParentEmail(me.Id, AdminValidation.Email(body.Email));
+        var email = AdminValidation.ParentEmail(body.Email);
+        // Not 401: the page treats that as "signed out".
+        if (!PasswordHash.Verify(body.Password ?? "", me.PasswordHash)) throw AdminException.BadRequest("The password isn't right.");
+        if (!store.SetParentEmail(me.Id, email)) throw AdminException.Conflict($"Another parent signs in with {email}.");
+        log.LogInformation("{Old} now signs in as {New}", me.Email, email);
+        await SignInAsync(ctx, store.GetParent(me.Id)!);   // the session names the new email
         return Results.NoContent();
     }
 
@@ -404,13 +416,99 @@ public static class AdminEndpoints
     }
 
     /// <summary>This session stays signed in. Every other one is signed out.</summary>
-    static async Task<IResult> ChangePassword(HttpContext ctx, PasswordChange body, Store store)
+    static async Task<IResult> ChangePassword(HttpContext ctx, PasswordChange body, Store store, Mail mail, ServerOptions o, ILogger<Mail> log)
     {
         var me = CurrentAccount(ctx, store);
         // Not 401: the page treats that as "signed out".
         if (!PasswordHash.Verify(body.Current ?? "", me.PasswordHash)) throw AdminException.BadRequest("The current password isn't right.");
         store.SetParentPassword(me.Id, PasswordHash.Create(AdminValidation.ParentPassword(body.Password)));
         await SignInAsync(ctx, store.GetParent(me.Id)!);
+        if (mail.On) SendLater(log, "the password-changed email to " + me.Email, () => mail.SendChangedAsync(me, Now(o), default));
+        return Results.NoContent();
+    }
+
+    // ------------------------------------------------------------------ more parents, password reset by email
+
+    /// <summary>Sends in the background, so that the answer neither waits for ZeptoMail nor shows whether an email went out.</summary>
+    static void SendLater(ILogger log, string what, Func<Task> send) => _ = Task.Run(async () =>
+    {
+        try { await send(); log.LogInformation("Sent {What}", what); }
+        catch (Exception ex) { log.LogWarning("Could not send {What}: {Error}", what, ex.Message); }
+    });
+
+    /// <summary>
+    /// The sign-in page's Reset password. The answer is the same whether or not a parent has that email, so that nobody
+    /// learns who has an account here. Each parent gets at most <see cref="Mail.ResetsPerWindow"/> links in
+    /// <see cref="Mail.ResetWindow"/>; the "reset" limit counts each address.
+    /// </summary>
+    static IResult RequestReset(HttpContext ctx, ResetRequestBody body, Store store, Mail mail, ServerOptions o, ILogger<Mail> log)
+    {
+        if (!mail.On) throw new AdminException(404, "This server can't send email. Ask the person who runs it to set a new password.");
+        var now = Now(o);
+        var parent = string.IsNullOrWhiteSpace(body.Email) ? null : store.GetParentByEmail(body.Email.Trim());
+        if (parent is null)
+            log.LogInformation("Password reset asked for '{Email}' from {Address}: no parent has that email", Typed(body.Email), ctx.Connection.RemoteIpAddress);
+        else if (store.CountPasswordResets(parent.Id, now - Mail.ResetWindow) >= Mail.ResetsPerWindow)
+            log.LogWarning("Password reset asked for {Email} from {Address}: not sent, {Count} links went out in the last {Minutes} minutes",
+                parent.Email, ctx.Connection.RemoteIpAddress, Mail.ResetsPerWindow, Mail.ResetWindow.TotalMinutes);
+        else
+            SendLater(log, "a password reset link to " + parent.Email, () => mail.SendLinkAsync(store, parent, now, null, default));
+        return Results.NoContent();
+    }
+
+    /// <summary>The form that an emailed link opens: uses up the link, sets the password and signs the parent in.</summary>
+    static async Task<IResult> ConfirmReset(HttpContext ctx, ResetConfirmBody body, Store store, Mail mail, ServerOptions o, ILogger<Mail> log)
+    {
+        var password = AdminValidation.ParentPassword(body.Password);
+        var now = Now(o);
+        var parent = store.UsePasswordReset(body.Token, now)
+                     ?? throw AdminException.BadRequest("This link has expired or was already used. Ask for a new one on the sign-in page.");
+        store.SetParentPassword(parent.Id, PasswordHash.Create(password));
+        log.LogInformation("{Email} chose a password with an emailed link, from {Address}", parent.Email, ctx.Connection.RemoteIpAddress);
+        await SignInAsync(ctx, store.GetParent(parent.Id)!);
+        // An invited parent chose their first password: nothing changed.
+        if (parent.PasswordHash.Length > 0 && mail.On)
+            SendLater(log, "the password-changed email to " + parent.Email, () => mail.SendChangedAsync(parent, now, default));
+        return Results.NoContent();
+    }
+
+    /// <summary>Settings › Parents: every parent account. All of them are administrators.</summary>
+    static IResult ListParents(HttpContext ctx, Store store, Mail mail)
+    {
+        var me = CurrentAccount(ctx, store);
+        return Results.Ok(new ParentsView(mail.On,
+            store.ListParents().Select(p => new ParentView(p.Id, p.Email, p.Created, p.Id == me.Id, p.PasswordHash.Length == 0)).ToList()));
+    }
+
+    /// <summary>Creates the parent's account without a password and emails them a link to choose one. Again: a new link.</summary>
+    static async Task<IResult> InviteParent(HttpContext ctx, InviteBody body, Store store, Mail mail, ServerOptions o, ILogger<Mail> log, CancellationToken ct)
+    {
+        var me = CurrentAccount(ctx, store);
+        var email = AdminValidation.ParentEmail(body.Email);
+        if (!mail.On)
+            throw AdminException.Conflict($"This server can't send email. On the server, run: kidsctrl-server set-password --email {email} --password <a password>");
+        var now = Now(o);
+        var parent = store.GetParentByEmail(email) ?? store.AddParent(email, "", now, ViewModes.Simple)
+                     ?? throw AdminException.Conflict($"{email} was added just now. Reload the page.");
+        if (parent.PasswordHash.Length > 0) throw AdminException.Conflict($"{parent.Email} is already a parent here.");
+        try { await mail.SendLinkAsync(store, parent, now, me.Email, ct); }
+        catch (HttpRequestException ex)
+        {
+            log.LogWarning("Could not send {Email} an invitation: {Error}", parent.Email, ex.Message);
+            throw new AdminException(502, $"The invitation could not be sent: {ex.Message}");
+        }
+        log.LogInformation("{Me} invited {Email}", me.Email, parent.Email);
+        return Results.NoContent();
+    }
+
+    /// <summary>Removes another parent's account and signs it out everywhere. Nobody removes themselves, so one parent always stays.</summary>
+    static IResult RemoveParent(HttpContext ctx, long id, Store store, ILogger<Mail> log)
+    {
+        var me = CurrentAccount(ctx, store);
+        if (id == me.Id) throw AdminException.Conflict("You can't remove yourself. Another parent can.");
+        var parent = store.GetParent(id) ?? throw AdminException.NotFound("That parent");
+        store.DeleteParent(id);
+        log.LogInformation("{Me} removed the parent {Email}", me.Email, parent.Email);
         return Results.NoContent();
     }
 

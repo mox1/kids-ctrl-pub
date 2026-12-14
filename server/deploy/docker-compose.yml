@@ -33,6 +33,9 @@ services:
       KIDSCTRL_CODE_LAB: ${KIDSCTRL_CODE_LAB:-}
       # Help > Report a problem sends the report with the logs to diag.kidsctrl.com: set the key in .env.
       KIDSCTRL_DIAG_API_KEY: ${KIDSCTRL_DIAG_API_KEY:-}
+      # Email (Reset password, invitations): the ZeptoMail token and the page's address. Set them in .env.
+      KIDSCTRL_ZOHO_API_KEY: ${KIDSCTRL_ZOHO_API_KEY:-}
+      KIDSCTRL_PUBLIC_URL: ${KIDSCTRL_PUBLIC_URL:-}
       # With "Use AI to categorize programs" on, the PCs hash their program files for the AI (default false).
       # KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA: "false"
     volumes:
