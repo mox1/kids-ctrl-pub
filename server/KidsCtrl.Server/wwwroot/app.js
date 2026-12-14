@@ -241,15 +241,22 @@ async function renderLogin() {
   try { session = await GET("session"); } catch { /* the form still works */ }
   if (!v.alive()) return;
   if (session.firstRun) return renderFirstRun(session);
+  if (session.firstParentOnCli) {   // no parent but paired PCs: the server refuses the first-run form
+    show(el("div", { class: "center" }, el("div", { class: "card login" },
+      el("h2", {}, el("img", { class: "title-art", src: "kidsctrl-title.webp", alt: "KidsCtrl" })),
+      el("div", { class: "msg-error", text: "Please set the first user on the command line." }))));
+    return;
+  }
   const user = el("input", { type: "email", placeholder: "you@example.com", autocomplete: "username", autocapitalize: "none", spellcheck: "false" });
   const pw = el("input", { type: "password", placeholder: "Password", autocomplete: "current-password" });
+  const code = codeField();
   const msg = el("div", { class: "small msg-error" });
   const btn = el("button", { class: "primary", text: "Sign in" });
   const form = el("form", { class: "card login" },
     el("h2", {}, el("img", { class: "title-art", src: "kidsctrl-title.webp", alt: "KidsCtrl" })),
     el("label", { class: "field" }, el("span", { text: "Email" }), user),
     el("label", { class: "field" }, el("span", { text: "Password" }), pw),
-    msg, btn,
+    code.field, msg, btn,
     session.resetByEmail
       ? el("div", { class: "small mt" }, el("a", { href: "#", onclick: (e) => { e.preventDefault(); renderResetRequest(user.value.trim()); } }, "Reset password"))
       : el("div", { class: "small muted mt" }, "Forgot the password? On the server run: kidsctrl-server set-password --email <your email>. ", helpLink("/account/forgot-password", "Help")),
@@ -257,11 +264,27 @@ async function renderLogin() {
   );
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); btn.disabled = true; msg.textContent = "";
-    try { await api("POST", "login", { email: user.value.trim(), password: pw.value }); sessionStorage.removeItem(ONB_MIN); start(); }
-    catch (err) { msg.textContent = err.message; btn.disabled = false; }
+    try { await api("POST", "login", { email: user.value.trim(), password: pw.value, code: code.value() }); sessionStorage.removeItem(ONB_MIN); start(); }
+    catch (err) { code.failed(err, msg); btn.disabled = false; }
   });
   show(el("div", { class: "center" }, form));
   user.focus();
+}
+
+// Two-step sign-in: the server asks for the code (needCode) only after the password or the emailed link was right, so
+// the field stays hidden until then. The first ask is not an error: the field's label says what to do.
+function codeField() {
+  const input = el("input", { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", spellcheck: "false", placeholder: "123456" });
+  const field = el("label", { class: "field hidden" }, el("span", { text: "Code from your authenticator app" }), input);
+  return {
+    field,
+    value: () => input.value.trim() || null,
+    failed(err, msg) {
+      const first = field.classList.contains("hidden");
+      msg.textContent = err.data?.needCode && first && !input.value ? "" : err.message;
+      if (err.data?.needCode) { field.classList.remove("hidden"); input.select(); input.focus(); }
+    },
+  };
 }
 
 // A server without any account: whoever opens the page first creates its administrator (the family's choice: no setup
@@ -326,6 +349,7 @@ function renderNewPassword(kind, token) {
   beginView("reset");
   const pw = el("input", { type: "password", autocomplete: "new-password" });
   const pw2 = el("input", { type: "password", autocomplete: "new-password" });
+  const code = codeField();
   const msg = el("div", { class: "small msg-error" });
   const btn = el("button", { class: "primary", text: kind === "invite" ? "Choose password" : "Set new password" });
   const form = el("form", { class: "card login" },
@@ -334,14 +358,14 @@ function renderNewPassword(kind, token) {
     kind === "invite" ? el("p", { class: "small muted", text: "Choose the password you will sign in with. Your email is your sign-in name." }) : null,
     el("label", { class: "field" }, el("span", { text: "Password (at least 8 characters)" }), pw),
     el("label", { class: "field" }, el("span", { text: "Password again" }), pw2),
-    msg, btn,
+    code.field, msg, btn,
     el("div", { class: "small mt" }, el("a", { href: "#", onclick: (e) => { e.preventDefault(); renderLogin(); } }, "Back to sign in")));
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); msg.textContent = "";
     if (pw.value !== pw2.value) { msg.textContent = "The two passwords don't match."; return; }
     btn.disabled = true;
-    try { await api("POST", "password-reset/confirm", { token, password: pw.value }); start(); }
-    catch (err) { msg.textContent = err.message; btn.disabled = false; }
+    try { await api("POST", "password-reset/confirm", { token, password: pw.value, code: code.value() }); start(); }
+    catch (err) { code.failed(err, msg); btn.disabled = false; }
   });
   show(el("div", { class: "center" }, form));
   pw.focus();
@@ -888,7 +912,9 @@ function simpleEmptyHome() {
 // The server says which steps are done (GET onboarding: what it sees, and the parent's "Looks good" and "Not for us").
 // The panel says what to do and why, with buttons that open the right page. It works in the Simple view: from Advanced,
 // a button moves the parent there first and says so. Minimized, it stays a pill for this tab until the next sign-in.
-const ONB_MIN = "kidsctrl.onbMin";
+// On a phone, open, it would cover most of the page: there it starts as the pill, and a step's button folds it away.
+const ONB_MIN = "kidsctrl.onbMin";   // "1" minimized, "0" opened; unset: minimized on a phone only
+const onbPhone = () => matchMedia("(max-width: 899px)").matches;
 const ONB_TOUR = [
   ["navHome", "Home", "Shows today at a glance: who is on the PC, how much time is left, and the questions your children ask you."],
   ["navActivity", "Activity", "Shows what each child did today and this week: apps, websites, YouTube videos and searches."],
@@ -930,6 +956,7 @@ async function onbGo(fn) {
     if (state.viewMode !== "simple") return;
     toast("We moved you to the Simple view to finish this. Switch back any time with View at the top.");
   }
+  if (onbPhone()) { sessionStorage.setItem(ONB_MIN, "1"); drawOnb(); }
   fn();
 }
 // Opens a page and scrolls to one part of it once it is drawn.
@@ -989,14 +1016,15 @@ function onbSteps(o) {
 function drawOnb() {
   const box = $("onb");
   for (const e of document.querySelectorAll(".tour-on")) e.classList.remove("tour-on");
-  document.body.classList.remove("onb-open");
+  document.body.classList.remove("onb-open", "onb-min");
   const o = state.onb;
   if (!o || !(o.show || state.onbAllSet) || state.onbClosed || ONB_VIEWS.includes(state.view) || !state.view) return clear(box);
   const steps = onbSteps(o), list = steps.filter((x) => !x.group), done = list.filter((x) => x.done).length;
   const prog = () => el("div", { class: "onb-prog", "aria-hidden": "true" }, ...list.map((x) => el("span", { class: x.done ? "done" : "" })));
-  if (sessionStorage.getItem(ONB_MIN)) {
+  if ((sessionStorage.getItem(ONB_MIN) ?? (onbPhone() ? "1" : "0")) === "1") {
+    document.body.classList.add("onb-min");
     return box.replaceChildren(el("button", { class: "onb-pill", "aria-label": "Open Getting started, " + done + " of " + list.length + " done",
-      onclick: () => { sessionStorage.removeItem(ONB_MIN); drawOnb(); } }, el("span", { text: "Getting started · " + done + " of " + list.length }), prog()));
+      onclick: () => { sessionStorage.setItem(ONB_MIN, "0"); drawOnb(); } }, el("span", { text: "Getting started · " + done + " of " + list.length }), prog()));
   }
   const note = (...c) => el("div", { class: "onb-note" }, ...c);
   let body;
@@ -1366,7 +1394,10 @@ async function serverTab(body, { simple } = {}) {
       el("label", { class: "field" }, el("span", { text: "Email (you sign in with it)" }), email),
       el("div", { class: "row" },
         el("button", { onclick: () => emailDialog(email.value.trim()) }, "Save email"),
-        el("button", { onclick: passwordDialog }, "Change password…"))),
+        el("button", { onclick: passwordDialog }, "Change password…")),
+      el("div", { class: "approw mt" },
+        el("span", { class: "grow" }, "Two-step sign-in ", el("span", { class: "chip " + (s.mfa ? "ok" : ""), text: s.mfa ? "on" : "off" })),
+        el("button", { onclick: s.mfa ? mfaOffDialog : mfaOnDialog }, s.mfa ? "Turn off…" : "Turn on…"))),
     await parentsCard(),
     notificationsCard(s, simple),
     downloadsCard(s),
@@ -1858,7 +1889,7 @@ function emailDialog(email) {
   const pw = el("input", { type: "password", autocomplete: "current-password" });
   const msg = el("div", { class: "small msg-error" });
   const close = modal("Sign in with " + email,
-    el("p", { class: "small muted", text: "From now on you sign in with this email, and password reset links go to it." }),
+    el("p", { class: "small muted", text: "From now on you sign in with this email." }),
     el("label", { class: "field" }, el("span", { text: "Your password" }), pw),
     msg,
     el("div", { class: "row mt" },
@@ -1910,6 +1941,70 @@ function passwordDialog() {
         catch (e) { msg.textContent = e.message; }
       } }, "Change password"),
       el("button", { onclick: () => close() }, "Cancel")));
+}
+
+// Settings › Your account › Two-step sign-in. The server makes the secret. The page shows it as a QR code (drawn here,
+// so it goes nowhere else) and as a key to type, and turns it on with the password and the app's first code.
+async function mfaOnDialog() {
+  let setup;
+  try {
+    if (!window.qrcode) await new Promise((ok, fail) => document.head.append(el("script", { src: "qrcode.js", onload: ok,
+      onerror: () => fail(new Error("The QR code didn't load. Reload the page and try again.")) })));
+    setup = await api("POST", "account/mfa/start");
+  } catch (e) { toast(e.message); return; }
+  const code = el("input", { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", spellcheck: "false", placeholder: "123456" });
+  const pw = el("input", { type: "password", autocomplete: "current-password" });
+  const msg = el("div", { class: "small msg-error" });
+  const close = modal("Turn on two-step sign-in",
+    el("p", { class: "small muted", text: "Scan this QR code with an authenticator app, for example Google Authenticator, Microsoft Authenticator or your password manager. From then on, you sign in with your password and the 6-digit code that the app shows." }),
+    el("a", { href: setup.uri, title: "On a phone, tap to open your authenticator app" }, qrSvg(setup.uri)),
+    el("p", { class: "small muted" }, "On a phone, tap the QR code: many authenticator apps open it. Or type this key into the app: ",
+      el("code", { text: setup.key.match(/.{1,4}/g).join(" ") })),
+    el("label", { class: "field" }, el("span", { text: "The code that the app shows now" }), code),
+    el("label", { class: "field" }, el("span", { text: "Your password" }), pw),
+    msg,
+    el("div", { class: "row mt" },
+      el("button", { class: "primary", onclick: async () => {
+        msg.textContent = "";
+        try { await api("POST", "account/mfa", { password: pw.value, code: code.value.trim() }); close(); toast("Two-step sign-in is on"); redrawSettings(); }
+        catch (e) { msg.textContent = e.message; }
+      } }, "Turn on"),
+      el("button", { onclick: () => close() }, "Cancel")));
+  code.focus();
+}
+
+function mfaOffDialog() {
+  const pw = el("input", { type: "password", autocomplete: "current-password" });
+  const msg = el("div", { class: "small msg-error" });
+  const close = modal("Turn off two-step sign-in",
+    el("p", { class: "small muted", text: "You then sign in with your password only. Every other browser must sign in again." }),
+    el("label", { class: "field" }, el("span", { text: "Your password" }), pw),
+    msg,
+    el("div", { class: "row mt" },
+      el("button", { class: "primary", onclick: async () => {
+        msg.textContent = "";
+        try { await api("POST", "account/mfa/off", { password: pw.value }); close(); toast("Two-step sign-in is off"); redrawSettings(); }
+        catch (e) { msg.textContent = e.message; }
+      } }, "Turn off"),
+      el("button", { onclick: () => close() }, "Cancel")));
+  pw.focus();
+}
+
+// The QR code as SVG, from qrcode.js's grid of modules. Its own SVG has style attributes, which the CSP refuses.
+function qrSvg(text) {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount(), ns = "http://www.w3.org/2000/svg", q = 4;   // q: the quiet zone that scanners need
+  let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
+  const svg = document.createElementNS(ns, "svg"), bg = document.createElementNS(ns, "rect"), dots = document.createElementNS(ns, "path");
+  for (const [k, v] of [["viewBox", `0 0 ${n + 2 * q} ${n + 2 * q}`], ["class", "qr"], ["role", "img"], ["aria-label", "QR code for your authenticator app"], ["shape-rendering", "crispEdges"]]) svg.setAttribute(k, v);
+  for (const [k, v] of [["width", "100%"], ["height", "100%"], ["fill", "#fff"]]) bg.setAttribute(k, v);
+  dots.setAttribute("d", d);
+  dots.setAttribute("fill", "#000");
+  svg.append(bg, dots);
+  return svg;
 }
 
 // ---- status bar: server, PCs online, problems, the server's clock ---------------------

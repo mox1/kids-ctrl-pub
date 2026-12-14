@@ -115,6 +115,7 @@ kidsctrl-server [run] [--data <dir>] [--port <n>] [--cert <file> --key <file>] [
                 [--use-hash-to-enrich-pgrm-data <true|false>] [--diag-api-key <key>]
                 [--zoho-api-key <token>] [--public-url <url>]
 kidsctrl-server set-password --email <address> [--password <password>] [--data <dir>]
+kidsctrl-server mfa-off --email <address> [--data <dir>]
 kidsctrl-server fingerprint [--data <dir>]
 kidsctrl-server --version | --help
 ```

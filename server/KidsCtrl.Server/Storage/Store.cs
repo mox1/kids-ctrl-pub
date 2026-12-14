@@ -76,6 +76,10 @@ public sealed class ParentRow
     public bool NotifyBrowser { get; set; } = true;
     /// <summary><see cref="ViewModes.Simple"/> or <see cref="ViewModes.Advanced"/>.</summary>
     public string ViewMode { get; set; } = ViewModes.Advanced;
+    /// <summary>Two-step sign-in: null = off. Never sent to the page after Turn on.</summary>
+    public byte[]? MfaSecret { get; set; }
+    public byte[]? MfaPending { get; set; }
+    public long MfaLastStep { get; set; }
 }
 
 /// <summary>Simple shows the basics and the questions. Advanced shows every detail.</summary>
@@ -270,9 +274,12 @@ public sealed partial class Store(Database db)
         Id = (long)r["id"], Email = (string)r["email"], PasswordHash = (string)r["password_hash"],
         IsAdmin = (long)r["is_admin"] != 0, PasswordVersion = (long)r["password_version"], Created = ParseTs((string)r["created"]),
         NotifyBrowser = (long)r["notify_browser"] != 0, ViewMode = Str(r, "view_mode") ?? ViewModes.Advanced,
+        MfaSecret = r["mfa_secret"] as byte[], MfaPending = r["mfa_pending"] as byte[], MfaLastStep = (long)r["mfa_last_step"],
     };
 
     public int CountParents(Tx? tx = null) => With(tx, t => Convert.ToInt32(t.Scalar("SELECT COUNT(*) FROM users")));
+
+    public int CountDevices(Tx? tx = null) => With(tx, t => Convert.ToInt32(t.Scalar("SELECT COUNT(*) FROM devices")));
 
     public List<ParentRow> ListParents(Tx? tx = null) => With(tx, t => t.Query("SELECT * FROM users ORDER BY id", MapParent));
 
@@ -302,7 +309,10 @@ public sealed partial class Store(Database db)
             VALUES ($e, $h, 1, 1, $c, $v) ON CONFLICT (email) DO NOTHING RETURNING id
             """, ("$e", email), ("$h", passwordHash), ("$c", Ts(now)), ("$v", viewMode)) is { } id ? GetParent(Convert.ToInt64(id), t) : null);
 
-    public void DeleteParent(long id, Tx? tx = null) => With(tx, t => t.Exec("DELETE FROM users WHERE id = $id", ("$id", id)));
+    /// <summary>False when <paramref name="by"/> is the parent itself or is gone: in one statement, so two parents
+    /// removing each other at once can't leave the server with no parent (and its first-run form open).</summary>
+    public bool DeleteParent(long id, long by, Tx? tx = null) => With(tx, t => t.Exec(
+        "DELETE FROM users WHERE id = $id AND id <> $by AND EXISTS (SELECT 1 FROM users WHERE id = $by)", ("$id", id), ("$by", by)) > 0);
 
     /// <summary>Also signs out its existing sessions, and ends its password reset links.</summary>
     public void SetParentPassword(long id, string passwordHash, Tx? tx = null) =>
@@ -310,6 +320,26 @@ public sealed partial class Store(Database db)
             UPDATE users SET password_hash = $h, password_version = password_version + 1 WHERE id = $id;
             DELETE FROM password_resets WHERE user_id = $id;
             """, ("$id", id), ("$h", passwordHash)));
+
+    /// <summary>Turn on… in Settings › Account: a new secret, used only once its first code is right.</summary>
+    public void SetMfaPending(long id, byte[] secret, Tx? tx = null) =>
+        With(tx, t => t.Exec("UPDATE users SET mfa_pending = $p WHERE id = $id", ("$id", id), ("$p", secret)));
+
+    /// <summary>The pending secret becomes the parent's, and their other sessions are signed out. False if the
+    /// pending secret changed meanwhile (Turn on pressed again in another tab).</summary>
+    public bool TurnOnMfa(long id, byte[] pending, long step, Tx? tx = null) => With(tx, t => t.Exec("""
+        UPDATE users SET mfa_secret = mfa_pending, mfa_pending = NULL, mfa_last_step = $s, password_version = password_version + 1
+        WHERE id = $id AND mfa_pending = $p
+        """, ("$id", id), ("$p", pending), ("$s", step)) > 0);
+
+    /// <summary>Also signs out the parent's other sessions. False for an unknown parent.</summary>
+    public bool TurnOffMfa(long id, Tx? tx = null) => With(tx, t => t.Exec("""
+        UPDATE users SET mfa_secret = NULL, mfa_pending = NULL, mfa_last_step = 0, password_version = password_version + 1 WHERE id = $id
+        """, ("$id", id)) > 0);
+
+    /// <summary>Uses up a code: false if this or a later one was used already, also by a request at the same moment.</summary>
+    public bool UseMfaStep(long id, long step, Tx? tx = null) =>
+        With(tx, t => t.Exec("UPDATE users SET mfa_last_step = $s WHERE id = $id AND mfa_last_step < $s", ("$id", id), ("$s", step)) > 0);
 
     /// <summary>False if another parent has that email.</summary>
     public bool SetParentEmail(long id, string email, Tx? tx = null) =>
@@ -337,6 +367,11 @@ public sealed partial class Store(Database db)
     /// </summary>
     public ParentRow? UsePasswordReset(string? token, DateTimeOffset now, Tx? tx = null) => string.IsNullOrEmpty(token) ? null : With(tx, t =>
         t.Scalar("DELETE FROM password_resets WHERE token_hash = $t AND expires > $n RETURNING user_id", ("$t", TokenHash(token)), ("$n", Ts(now))) is { } id
+            ? GetParent(Convert.ToInt64(id), t) : null);
+
+    /// <summary>The parent a valid link is for, without using it up: two-step sign-in asks for the code first.</summary>
+    public ParentRow? PeekPasswordReset(string? token, DateTimeOffset now, Tx? tx = null) => string.IsNullOrEmpty(token) ? null : With(tx, t =>
+        t.Scalar("SELECT user_id FROM password_resets WHERE token_hash = $t AND expires > $n", ("$t", TokenHash(token)), ("$n", Ts(now))) is { } id
             ? GetParent(Convert.ToInt64(id), t) : null);
 
     static string TokenHash(string token) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));

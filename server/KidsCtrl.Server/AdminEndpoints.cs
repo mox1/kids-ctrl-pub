@@ -96,6 +96,9 @@ public static class AdminEndpoints
         api.MapGet("/onboarding", (HttpContext ctx, Store store) => Results.Ok(Onboarding.View(store, CurrentAccount(ctx, store).Id)));
         api.MapPost("/onboarding/flags", SetOnboardingFlag);
         api.MapPost("/account/password", ChangePassword).RequireRateLimiting("login");
+        api.MapPost("/account/mfa/start", StartMfa);
+        api.MapPost("/account/mfa", TurnOnMfa).RequireRateLimiting("login");
+        api.MapPost("/account/mfa/off", TurnOffMfa).RequireRateLimiting("login");
         api.MapGet("/status", Status);
         api.MapPost("/devices/{id}/fix-time-zone", FixTimeZone);
         api.MapPost("/devices/{id}/install-firefox", InstallFirefox);
@@ -141,13 +144,21 @@ public static class AdminEndpoints
 
     // ------------------------------------------------------------------ session
 
+    /// <summary>No parent but paired PCs: the server was in use and lost its accounts, so the first-run form stays
+    /// closed (whoever found the page first would get the PCs). The first parent then comes from set-password.</summary>
+    static bool FirstParentOnCli(Store store) => store.CountParents() == 0 && store.CountDevices() > 0;
+
+    const string FirstParentOnCliMessage = "Please set the first user on the command line.";
+
     static IResult Session(HttpContext ctx, Store store, ServerKeys keys, Mail mail)
     {
         bool loggedIn = ctx.User.Identity?.IsAuthenticated == true;
+        var onCli = FirstParentOnCli(store);
         return Results.Ok(new SessionView(
             LoggedIn: loggedIn,
             Email: loggedIn ? ctx.User.Identity!.Name : null,
-            FirstRun: store.CountParents() == 0,
+            FirstRun: !onCli && store.CountParents() == 0,
+            FirstParentOnCli: onCli,
             OnboardingNeeded: loggedIn && store.GetSetting(PolicyService.OnboardingSetting) is null && store.ListDevices().Count == 0,
             ServerVersion: ApiVersion.ProductVersion.ToString(),
             ApiVersion: ApiVersion.Current,
@@ -164,9 +175,10 @@ public static class AdminEndpoints
     /// <summary>Clipped and without control characters, so that what someone typed cannot add lines to the log.</summary>
     static string Typed(string? s) => new((s ?? "").Trim().Take(64).Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
 
-    static async Task<IResult> Login(HttpContext ctx, LoginBody body, Store store, ILogger<LoginBody> log)
+    static async Task<IResult> Login(HttpContext ctx, LoginBody body, Store store, WrongCodes wrong, ServerOptions o, ILogger<LoginBody> log)
     {
-        if (store.CountParents() == 0) throw AdminException.Conflict("This server has no account yet. Reload the page to create the administrator.");
+        if (store.CountParents() == 0)
+            throw AdminException.Conflict(FirstParentOnCli(store) ? FirstParentOnCliMessage : "This server has no account yet. Reload the page to create the administrator.");
         var account = string.IsNullOrWhiteSpace(body.Email) ? null : store.GetParentByEmail(body.Email.Trim());
         bool ok = PasswordHash.Verify(body.Password ?? "", account?.PasswordHash is { Length: > 0 } hash ? hash : DummyHash);
         if (account is null || !ok || string.IsNullOrEmpty(body.Password))
@@ -174,9 +186,32 @@ public static class AdminEndpoints
             log.LogWarning("Failed sign-in as '{Email}' from {Address}", Typed(body.Email), ctx.Connection.RemoteIpAddress);
             throw new AdminException(401, "Wrong email or password.");
         }
+        CheckCode(ctx, store, wrong, o, account, body.Code, log);
         await SignInAsync(ctx, account);
         log.LogInformation("{Email} signed in from {Address}", account.Email, ctx.Connection.RemoteIpAddress);
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Two-step sign-in: a parent who turned it on also gives the code from their app, and each code works once. Asked
+    /// only after the password (or the emailed link) was right, so the answer tells nobody which accounts use it. 403, not
+    /// 401, because the page treats 401 as "signed out".
+    /// </summary>
+    static void CheckCode(HttpContext ctx, Store store, WrongCodes wrong, ServerOptions o, ParentRow parent, string? code, ILogger log)
+    {
+        if (parent.MfaSecret is not { } secret) return;
+        var needCode = new Dictionary<string, object?> { ["needCode"] = true };
+        if (string.IsNullOrWhiteSpace(code)) throw new AdminException(403, "Type the 6-digit code from your authenticator app.", needCode);
+        if (wrong.Locked(parent.Id))
+            throw new AdminException(429, $"Too many wrong codes. Wait {WrongCodes.Window.TotalMinutes:0} minutes and try again.", needCode);
+        if (Totp.Match(secret, code, Now(o), parent.MfaLastStep) is { } step && store.UseMfaStep(parent.Id, step))
+        {
+            wrong.Clear(parent.Id);
+            return;
+        }
+        wrong.Add(parent.Id);
+        log.LogWarning("Wrong two-step sign-in code for {Email} from {Address}", parent.Email, ctx.Connection.RemoteIpAddress);
+        throw new AdminException(403, "That code is wrong or was already used. Type the newest code from your authenticator app.", needCode);
     }
 
     /// <summary>
@@ -187,9 +222,10 @@ public static class AdminEndpoints
     {
         var email = AdminValidation.ParentEmail(body.Email);
         var password = AdminValidation.ParentPassword(body.Password);
+        if (FirstParentOnCli(store)) throw AdminException.Conflict(FirstParentOnCliMessage);   // no parent can pair a PC meanwhile: no race
         // A new family starts with the Simple view, where Getting started runs.
         var account = store.AddFirstAdmin(email, PasswordHash.Create(password), Now(o), ViewModes.Simple)
-                      ?? throw AdminException.Conflict("This server already has an administrator. Sign in instead.");
+                      ?? throw AdminException.Conflict("This server already has at least one Admin Account. Sign in instead.");
         log.LogInformation("First administrator created: {Email}, from {Address}", account.Email, ctx.Connection.RemoteIpAddress);
         await SignInAsync(ctx, account);
         return Results.NoContent();
@@ -227,7 +263,8 @@ public static class AdminEndpoints
             Pairing.Fingerprint(keys.TlsKeyHash), keys.SelfSigned, o.DataDir,
             Synced: store.Synced(),
             SyncOpen: store.SyncChoice() is null && store.GetSetting(PolicyService.OnboardingSetting) is null && store.ListDevices().Count == 0,
-            BuildDate: ApiVersion.BuildDate, AutoUpdate: AutoUpdate.On(store), AutoUpdateProblem: AutoUpdate.Problem(store, downloads.Setup())));
+            BuildDate: ApiVersion.BuildDate, AutoUpdate: AutoUpdate.On(store), AutoUpdateProblem: AutoUpdate.Problem(store, downloads.Setup()),
+            Mfa: me.MfaSecret != null));
     }
 
     // ------------------------------------------------------------------ the HTTPS certificate (Settings)
@@ -427,6 +464,48 @@ public static class AdminEndpoints
         return Results.NoContent();
     }
 
+    // ------------------------------------------------------------------ two-step sign-in
+
+    /// <summary>Turn on…: a new secret for the QR code. It counts only once <see cref="TurnOnMfa"/> gets a code from it.</summary>
+    static IResult StartMfa(HttpContext ctx, Store store)
+    {
+        var me = CurrentAccount(ctx, store);
+        if (me.MfaSecret != null) throw AdminException.Conflict("Two-step sign-in is already on.");
+        var secret = Totp.NewSecret();
+        store.SetMfaPending(me.Id, secret);
+        return Results.Ok(new MfaSetupView(Totp.Base32(secret), Totp.KeyUri(me.Email, secret)));
+    }
+
+    /// <summary>
+    /// The password, so that a stolen session cannot lock the parent out, and a code, so that the app surely has the
+    /// secret. The parent's other sessions are signed out. This one stays.
+    /// </summary>
+    static async Task<IResult> TurnOnMfa(HttpContext ctx, MfaBody body, Store store, ServerOptions o, ILogger<MfaBody> log)
+    {
+        var me = CurrentAccount(ctx, store);
+        // Not 401: the page treats that as "signed out".
+        if (!PasswordHash.Verify(body.Password ?? "", me.PasswordHash)) throw AdminException.BadRequest("The password isn't right.");
+        if (me.MfaSecret != null) throw AdminException.Conflict("Two-step sign-in is already on.");
+        if (me.MfaPending is not { } pending) throw AdminException.BadRequest("Close this window and click Turn on… again.");
+        if (Totp.Match(pending, body.Code, Now(o), 0) is not { } step)
+            throw AdminException.BadRequest("That code isn't right. Type the code that the app shows now.");
+        if (!store.TurnOnMfa(me.Id, pending, step))
+            throw AdminException.Conflict("Two-step sign-in was started again in another window. Finish it there.");
+        await SignInAsync(ctx, store.GetParent(me.Id)!);
+        log.LogInformation("{Email} turned on two-step sign-in, from {Address}", me.Email, ctx.Connection.RemoteIpAddress);
+        return Results.NoContent();
+    }
+
+    static async Task<IResult> TurnOffMfa(HttpContext ctx, MfaBody body, Store store, ILogger<MfaBody> log)
+    {
+        var me = CurrentAccount(ctx, store);
+        if (!PasswordHash.Verify(body.Password ?? "", me.PasswordHash)) throw AdminException.BadRequest("The password isn't right.");
+        store.TurnOffMfa(me.Id);
+        await SignInAsync(ctx, store.GetParent(me.Id)!);
+        log.LogInformation("{Email} turned off two-step sign-in, from {Address}", me.Email, ctx.Connection.RemoteIpAddress);
+        return Results.NoContent();
+    }
+
     // ------------------------------------------------------------------ more parents, password reset by email
 
     /// <summary>Sends in the background, so that the answer neither waits for ZeptoMail nor shows whether an email went out.</summary>
@@ -457,12 +536,14 @@ public static class AdminEndpoints
     }
 
     /// <summary>The form that an emailed link opens: uses up the link, sets the password and signs the parent in.</summary>
-    static async Task<IResult> ConfirmReset(HttpContext ctx, ResetConfirmBody body, Store store, Mail mail, ServerOptions o, ILogger<Mail> log)
+    static async Task<IResult> ConfirmReset(HttpContext ctx, ResetConfirmBody body, Store store, Mail mail, WrongCodes wrong, ServerOptions o, ILogger<Mail> log)
     {
         var password = AdminValidation.ParentPassword(body.Password);
         var now = Now(o);
-        var parent = store.UsePasswordReset(body.Token, now)
-                     ?? throw AdminException.BadRequest("This link has expired or was already used. Ask for a new one on the sign-in page.");
+        const string Expired = "This link has expired or was already used. Ask for a new one on the sign-in page.";
+        // The code before the link is used up: an email account alone does not get past two-step sign-in.
+        CheckCode(ctx, store, wrong, o, store.PeekPasswordReset(body.Token, now) ?? throw AdminException.BadRequest(Expired), body.Code, log);
+        var parent = store.UsePasswordReset(body.Token, now) ?? throw AdminException.BadRequest(Expired);
         store.SetParentPassword(parent.Id, PasswordHash.Create(password));
         log.LogInformation("{Email} chose a password with an emailed link, from {Address}", parent.Email, ctx.Connection.RemoteIpAddress);
         await SignInAsync(ctx, store.GetParent(parent.Id)!);
@@ -507,8 +588,8 @@ public static class AdminEndpoints
         var me = CurrentAccount(ctx, store);
         if (id == me.Id) throw AdminException.Conflict("You can't remove yourself. Another parent can.");
         var parent = store.GetParent(id) ?? throw AdminException.NotFound("That parent");
-        store.DeleteParent(id);
-        log.LogInformation("{Me} removed the parent {Email}", me.Email, parent.Email);
+        if (!store.DeleteParent(id, me.Id)) throw AdminException.Conflict("Another parent removed you just now.");
+        log.LogInformation("{Me} removed the admin user: {Email}", me.Email, parent.Email);
         return Results.NoContent();
     }
 

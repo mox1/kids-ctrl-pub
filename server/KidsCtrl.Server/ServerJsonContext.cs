@@ -63,6 +63,8 @@ namespace KidsCtrl.Server;
 [JsonSerializable(typeof(global::KidsCtrl.Server.LogView))]
 [JsonSerializable(typeof(global::KidsCtrl.Server.LoginBody))]
 [JsonSerializable(typeof(global::KidsCtrl.Server.LogsView))]
+[JsonSerializable(typeof(global::KidsCtrl.Server.MfaBody))]
+[JsonSerializable(typeof(global::KidsCtrl.Server.MfaSetupView))]
 [JsonSerializable(typeof(global::KidsCtrl.Server.NotificationAction))]
 [JsonSerializable(typeof(global::KidsCtrl.Server.NotificationSummaryView))]
 [JsonSerializable(typeof(global::KidsCtrl.Server.NotificationTarget))]

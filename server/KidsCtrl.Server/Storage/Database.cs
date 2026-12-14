@@ -542,5 +542,12 @@ public sealed class Database
             expires    TEXT NOT NULL
         );
         """,
+        // Two-step sign-in (Totp). mfa_secret: null = off. mfa_pending: the secret shown by Turn on, until its first code.
+        // mfa_last_step: the time step of the last code used, so that each code works once.
+        """
+        ALTER TABLE users ADD COLUMN mfa_secret BLOB;
+        ALTER TABLE users ADD COLUMN mfa_pending BLOB;
+        ALTER TABLE users ADD COLUMN mfa_last_step INTEGER NOT NULL DEFAULT 0;
+        """,
     ];
 }

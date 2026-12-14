@@ -13,6 +13,9 @@ kidsctrl-server - the KidsCtrl family server
                                     everywhere. Creates the parent if no parent has that email (a new server then
                                     skips its first-run page). Without --password: with --zoho-api-key, emails the
                                     parent a link to choose one; otherwise asks twice (or reads it from a pipe)
+  kidsctrl-server mfa-off --email <address>
+                                    Turn off a parent's two-step sign-in, e.g. after a lost phone, and sign that
+                                    parent out everywhere. The parent can turn it on again in Settings › Account
   kidsctrl-server fingerprint       Show the HTTPS key fingerprint
   kidsctrl-server --version
 
@@ -96,7 +99,7 @@ try
                 break;
             case "--email": email = Value(); break;
             case "--password": password = Value(); break;
-            case "run" or "set-password" or "fingerprint" when command is null: command = args[i]; break;
+            case "run" or "set-password" or "mfa-off" or "fingerprint" when command is null: command = args[i]; break;
             default: throw new ArgumentException($"Unknown argument '{args[i]}'. Run with --help.");
         }
     }
@@ -138,6 +141,20 @@ try
                 return 0;
             }
             catch (HttpRequestException ex) { throw new ArgumentException($"The email could not be sent: {ex.Message}"); }
+        }
+        case "mfa-off":
+        {
+            if (email is null) throw new ArgumentException("Say whose: mfa-off --email <address>");
+            var store = new Store(ServerApp.OpenDatabase(o));
+            var account = store.GetParentByEmail(email.Trim()) ?? throw new ArgumentException($"No parent signs in with {email} ({o.DataDir}).");
+            if (account.MfaSecret is null)
+            {
+                Console.WriteLine($"{account.Email} has no two-step sign-in ({o.DataDir}).");
+                return 0;
+            }
+            store.TurnOffMfa(account.Id);
+            Console.WriteLine($"Two-step sign-in is off for {account.Email} ({o.DataDir}). That parent's sessions were signed out.");
+            return 0;
         }
         case "fingerprint":
         {

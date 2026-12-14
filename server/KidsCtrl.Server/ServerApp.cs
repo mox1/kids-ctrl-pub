@@ -76,6 +76,7 @@ public static class ServerApp
         s.AddSingleton(keys);
         s.AddSingleton(db);
         s.AddSingleton<Store>();
+        s.AddSingleton(new WrongCodes(o.Time));
         s.AddSingleton<AgentHub>();
         s.AddSingleton<PolicyService>();
         s.AddSingleton(recentErrors);

@@ -8,7 +8,8 @@ namespace KidsCtrl.Server;
 
 // ------------------------------------------------------------------ request bodies
 
-public sealed record LoginBody(string? Email, string? Password);
+/// <summary>Code: from the authenticator app, for a parent with two-step sign-in.</summary>
+public sealed record LoginBody(string? Email, string? Password, string? Code = null);
 
 /// <summary>The first-run form: the server's first administrator.</summary>
 public sealed record SetupBody(string? Email, string? Password);
@@ -16,7 +17,7 @@ public sealed record SetupBody(string? Email, string? Password);
 /// <summary>The sign-in page's Reset password: emails a link to choose a new password, if a parent has that email.</summary>
 public sealed record ResetRequestBody(string? Email);
 /// <summary>The form that the emailed link opens (a reset or an invitation): the link's token and the new password.</summary>
-public sealed record ResetConfirmBody(string? Token, string? Password);
+public sealed record ResetConfirmBody(string? Token, string? Password, string? Code = null);
 /// <summary>Settings › Parents: invite a parent by email.</summary>
 public sealed record InviteBody(string? Email);
 
@@ -41,6 +42,10 @@ public sealed record AccountPatch(string? Email, string? Password);
 public sealed record ViewModeBody(string? Mode);
 public sealed record ProgramPathBody(string? Path);
 public sealed record PasswordChange(string? Current, string? Password);
+/// <summary>Settings › Account: two-step sign-in on (password and the first code) or off (password).</summary>
+public sealed record MfaBody(string? Password, string? Code = null);
+/// <summary>Turn on…: the key to type into an app, and the otpauth:// URI that the QR code holds.</summary>
+public sealed record MfaSetupView(string Key, string Uri);
 
 public sealed class DevicePatch
 {
@@ -149,7 +154,8 @@ public sealed record SubscribeKeys(string? P256dh, string? Auth);
 /// <param name="ViewMode">simple or advanced.</param>
 /// <param name="ResetByEmail">The server can email password reset links (<see cref="Mail.On"/>).</param>
 public sealed record SessionView(bool LoggedIn, string? Email, bool FirstRun, bool OnboardingNeeded, string ServerVersion,
-    string ApiVersion, string Fingerprint, bool SelfSigned, bool Synced = false, string? ViewMode = null, bool ResetByEmail = false);
+    string ApiVersion, string Fingerprint, bool SelfSigned, bool Synced = false, string? ViewMode = null, bool ResetByEmail = false,
+    bool FirstParentOnCli = false);
 
 /// <summary>Settings › Parents. CanInvite: the server can send email.</summary>
 public sealed record ParentsView(bool CanInvite, List<ParentView> Parents);
@@ -168,7 +174,8 @@ public sealed record ReportSent(string Id);
 /// <param name="AutoUpdateProblem">Why PCs do not update automatically. Also set when AutoUpdate is off.</param>
 public sealed record ServerSettingsView(string? Hostname, string? ServerAddress, int Port, string TimeZone, string ServerTimeZone,
     DateTimeOffset ServerTime, string Email, string ServerVersion, string Fingerprint, bool SelfSigned, string DataDir,
-    bool Synced = false, bool SyncOpen = false, DateTimeOffset? BuildDate = null, bool AutoUpdate = true, string? AutoUpdateProblem = null);
+    bool Synced = false, bool SyncOpen = false, DateTimeOffset? BuildDate = null, bool AutoUpdate = true, string? AutoUpdateProblem = null,
+    bool Mfa = false);
 
 /// <summary>Level: debug, info, warn or error. Lines: the last <see cref="RecentLog.Keep"/> lines, oldest first.</summary>
 public sealed record ServerLogView(string Level, int Keep, string[] Lines);
@@ -701,8 +708,10 @@ public static class AdminValidation
 
     public const int MinParentPassword = 8;
 
-    /// <summary>The email a parent signs in with: required.</summary>
-    public static string ParentEmail(string? email) => Email(email) ?? throw AdminException.BadRequest("Type an email address.");
+    /// <summary>The email a parent signs in with: required, and only ASCII, because parents are matched with SQLite's
+    /// COLLATE NOCASE, which ignores the case of A-Z only (JÖRG@ and jörg@ would be two parents).</summary>
+    public static string ParentEmail(string? email) => Email(email) is not { } e ? throw AdminException.BadRequest("Type an email address.")
+        : System.Text.Ascii.IsValid(e) ? e : throw AdminException.BadRequest("Use an email address without letters such as é or ö.");
 
     public static string ParentPassword(string? password)
     {

@@ -111,9 +111,11 @@ const HELP = {
       "The parent account that signs in to this page.",
     ],
     points: [
-      "Email: you sign in with it, and password reset links go to it. To change it, type the new one, click Save email, and type your password. Browser notifications send it to the browsers' push services as a contact address, so it must be at an internet domain.",
+      "Email: you sign in with it. To change it, type the new one, click Save email, and type your password. In order for Apple and Google notifications to work, this must be a real email address.", 
       "Change password: type your current password, then the new one (at least 8 characters). You stay signed in here. Every other browser must sign in again.",
-      "Forgot your password: click Reset password on the sign-in page. If the server can't send email, the person who runs it sets a new one with kidsctrl-server set-password.",
+      "Forgot your password: If you have email sending configured, click Reset password on the sign-in page. Otherwise on the server CLI run: kidsctrl-server set-password.",
+      "Two-step sign-in: click Turn on…, scan the QR code with an authenticator app, and type the code it shows and your password. From then on, you sign in with your password and the app's 6-digit code. Reset password asks for the code too. Every other browser must sign in again.",
+      "Lost the phone with the app: on the server CLI run: kidsctrl-server mfa-off --email <your email>.",
     ],
   },
 
@@ -121,12 +123,12 @@ const HELP = {
     title: "Parents",
     more: "/account/forgot-password",
     intro: [
-      "Everyone who can sign in to this page. Every parent can see and change everything, and each one gets the notifications.",
+      "Everyone who can login and manager this server. You can add or remove parents. Each parent has the same rights.",
     ],
     points: [
       "Invite: type the other parent's email and click Invite. KidsCtrl emails them a link to choose a password. The link works for 7 days. Send again sends a new link.",
       "Remove: that parent can't sign in any more, and their browsers stop getting notifications. You can't remove yourself. Another parent can.",
-      "If the server can't send email, the person who runs it adds a parent with kidsctrl-server set-password --email <their email> --password <a password>.",
+      "If the server can't send email, add a user on the CLI: kidsctrl-server set-password --email <their email> --password <a password>.",
     ],
   },
 
