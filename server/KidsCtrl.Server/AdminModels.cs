@@ -8,10 +8,17 @@ namespace KidsCtrl.Server;
 
 // ------------------------------------------------------------------ request bodies
 
-public sealed record LoginBody(string? Username, string? Password);
+public sealed record LoginBody(string? Email, string? Password);
 
 /// <summary>The first-run form: the server's first administrator.</summary>
-public sealed record SetupBody(string? Username, string? Password, string? Email);
+public sealed record SetupBody(string? Email, string? Password);
+
+/// <summary>The sign-in page's Reset password: emails a link to choose a new password, if a parent has that email.</summary>
+public sealed record ResetRequestBody(string? Email);
+/// <summary>The form that the emailed link opens (a reset or an invitation): the link's token and the new password.</summary>
+public sealed record ResetConfirmBody(string? Token, string? Password);
+/// <summary>Settings › Parents: invite a parent by email.</summary>
+public sealed record InviteBody(string? Email);
 
 public sealed class ServerSettingsPatch
 {
@@ -29,7 +36,8 @@ public sealed class ServerSettingsPatch
     public bool? AutoUpdate { get; set; }
 }
 
-public sealed record AccountPatch(string? Email);
+/// <summary>A new email to sign in with, and the parent's password.</summary>
+public sealed record AccountPatch(string? Email, string? Password);
 public sealed record ViewModeBody(string? Mode);
 public sealed record ProgramPathBody(string? Path);
 public sealed record PasswordChange(string? Current, string? Password);
@@ -137,9 +145,17 @@ public sealed record SubscribeKeys(string? P256dh, string? Auth);
 /// FirstRun: the server has no account yet. OnboardingNeeded: the welcome wizard is not done and no PC is paired.
 /// Synced: all PCs share one set of settings.
 /// </summary>
+/// <param name="Email">The signed-in parent's.</param>
 /// <param name="ViewMode">simple or advanced.</param>
-public sealed record SessionView(bool LoggedIn, string? Username, bool FirstRun, bool OnboardingNeeded, string ServerVersion,
-    string ApiVersion, string Fingerprint, bool SelfSigned, bool Synced = false, string? ViewMode = null);
+/// <param name="ResetByEmail">The server can email password reset links (<see cref="Mail.On"/>).</param>
+public sealed record SessionView(bool LoggedIn, string? Email, bool FirstRun, bool OnboardingNeeded, string ServerVersion,
+    string ApiVersion, string Fingerprint, bool SelfSigned, bool Synced = false, string? ViewMode = null, bool ResetByEmail = false);
+
+/// <summary>Settings › Parents. CanInvite: the server can send email.</summary>
+public sealed record ParentsView(bool CanInvite, List<ParentView> Parents);
+/// <param name="Me">The parent who asks.</param>
+/// <param name="Invited">Invited, and has not chosen a password yet.</param>
+public sealed record ParentView(long Id, string Email, DateTimeOffset Created, bool Me, bool Invited);
 
 /// <summary>Help › Report a problem. On: this server has --diag-api-key. Email: the parent's, for the reply.</summary>
 public sealed record DiagnosticsView(bool On, string? Email);
@@ -151,7 +167,7 @@ public sealed record ReportSent(string Id);
 /// <param name="BuildDate">When build.sh built this server (null for other builds).</param>
 /// <param name="AutoUpdateProblem">Why PCs do not update automatically. Also set when AutoUpdate is off.</param>
 public sealed record ServerSettingsView(string? Hostname, string? ServerAddress, int Port, string TimeZone, string ServerTimeZone,
-    DateTimeOffset ServerTime, string Username, string? Email, string ServerVersion, string Fingerprint, bool SelfSigned, string DataDir,
+    DateTimeOffset ServerTime, string Email, string ServerVersion, string Fingerprint, bool SelfSigned, string DataDir,
     bool Synced = false, bool SyncOpen = false, DateTimeOffset? BuildDate = null, bool AutoUpdate = true, string? AutoUpdateProblem = null);
 
 /// <summary>Level: debug, info, warn or error. Lines: the last <see cref="RecentLog.Keep"/> lines, oldest first.</summary>
@@ -678,7 +694,6 @@ public static class AdminValidation
         return from < now ? now : from;
     }
 
-    static readonly Regex UsernameChars = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", RegexOptions.CultureInvariant);
     static readonly Regex EmailShape = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant);
     // A DNS name (labels of letters, digits and hyphens) or an IP address, optionally with a port.
     static readonly Regex HostnameShape = new(@"^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}))*)(:\d{1,5})?$",
@@ -686,13 +701,8 @@ public static class AdminValidation
 
     public const int MinParentPassword = 8;
 
-    public static string Username(string? username)
-    {
-        var u = (username ?? "").Trim();
-        if (!UsernameChars.IsMatch(u))
-            throw AdminException.BadRequest("A username is 1 to 64 letters, digits, dots, dashes or underscores, starting with a letter or digit.");
-        return u;
-    }
+    /// <summary>The email a parent signs in with: required.</summary>
+    public static string ParentEmail(string? email) => Email(email) ?? throw AdminException.BadRequest("Type an email address.");
 
     public static string ParentPassword(string? password)
     {
@@ -722,12 +732,11 @@ public static class AdminValidation
     /// <summary>
     /// Why a parent's email can't be the contact address every push carries (VAPID's subject, RFC 8292), or null when it
     /// can. Push services check it: Apple's refuses one at localhost, an IP address or a home-network name (403
-    /// BadJwtToken), so browser notifications with KidsCtrl closed need an email at an internet domain.
+    /// BadJwtToken), so browser notifications with KidsCtrl closed need an email at an internet domain. An account from
+    /// before 0.38 without an email has its old username here.
     /// </summary>
-    public static string? PushContactProblem(string? email)
+    public static string? PushContactProblem(string email)
     {
-        if (string.IsNullOrWhiteSpace(email))
-            return "Add your email under Settings › Your account first. Push services need a contact address.";
         var at = email.LastIndexOf('@');
         if (at <= 0 || !InternetDomain(email[(at + 1)..]))
             return $"Push services refuse your email address ({email}). Use a real address under Settings › Your account.";

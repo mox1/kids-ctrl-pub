@@ -64,8 +64,9 @@ public sealed record LogRow(long Seq, DateTimeOffset Time, DateTimeOffset Receiv
 public sealed class ParentRow
 {
     public long Id { get; set; }
-    public string Username { get; set; } = "";
-    public string? Email { get; set; }
+    /// <summary>The parent signs in with it. Unique, case ignored.</summary>
+    public string Email { get; set; } = "";
+    /// <summary>Empty for an invited parent who has not chosen a password yet.</summary>
     public string PasswordHash { get; set; } = "";
     public bool IsAdmin { get; set; }
     /// <summary>Goes up with every password change, so sessions signed in with an older one are signed out.</summary>
@@ -266,7 +267,7 @@ public sealed partial class Store(Database db)
 
     static ParentRow MapParent(SqliteDataReader r) => new()
     {
-        Id = (long)r["id"], Username = (string)r["username"], Email = Str(r, "email"), PasswordHash = (string)r["password_hash"],
+        Id = (long)r["id"], Email = (string)r["email"], PasswordHash = (string)r["password_hash"],
         IsAdmin = (long)r["is_admin"] != 0, PasswordVersion = (long)r["password_version"], Created = ParseTs((string)r["created"]),
         NotifyBrowser = (long)r["notify_browser"] != 0, ViewMode = Str(r, "view_mode") ?? ViewModes.Advanced,
     };
@@ -278,33 +279,67 @@ public sealed partial class Store(Database db)
     public ParentRow? GetParent(long id, Tx? tx = null) =>
         With(tx, t => t.Query("SELECT * FROM users WHERE id = $id", MapParent, ("$id", id)).FirstOrDefault());
 
-    public ParentRow? GetParentByName(string username, Tx? tx = null) =>
-        With(tx, t => t.Query("SELECT * FROM users WHERE username = $u", MapParent, ("$u", username)).FirstOrDefault());
+    public ParentRow? GetParentByEmail(string email, Tx? tx = null) =>
+        With(tx, t => t.Query("SELECT * FROM users WHERE email = $e", MapParent, ("$e", email)).FirstOrDefault());
 
     /// <summary>
     /// Creates the first administrator in one transaction, only while there are no accounts, so that two people who open a
     /// new server's page at once cannot both become its administrator. Null if one exists.
     /// </summary>
-    public ParentRow? AddFirstAdmin(string username, string? email, string passwordHash, DateTimeOffset now, string viewMode)
+    public ParentRow? AddFirstAdmin(string email, string passwordHash, DateTimeOffset now, string viewMode)
     {
         using var tx = Begin();
         if (CountParents(tx) > 0) return null;
-        var id = Convert.ToInt64(tx.Scalar("""
-            INSERT INTO users (username, email, password_hash, is_admin, password_version, created, view_mode)
-            VALUES ($u, $e, $h, 1, 1, $c, $v) RETURNING id
-            """, ("$u", username), ("$e", email), ("$h", passwordHash), ("$c", Ts(now)), ("$v", viewMode)));
-        var row = GetParent(id, tx);
+        var row = AddParent(email, passwordHash, now, viewMode, tx);
         tx.Commit();
         return row;
     }
 
-    /// <summary>Also signs out its existing sessions.</summary>
-    public void SetParentPassword(long id, string passwordHash, Tx? tx = null) =>
-        With(tx, t => t.Exec("UPDATE users SET password_hash = $h, password_version = password_version + 1 WHERE id = $id",
-            ("$id", id), ("$h", passwordHash)));
+    /// <summary>Every parent is an administrator. Null if a parent already has that email.</summary>
+    public ParentRow? AddParent(string email, string passwordHash, DateTimeOffset now, string viewMode, Tx? tx = null) => With(tx, t =>
+        t.Scalar("""
+            INSERT INTO users (email, password_hash, is_admin, password_version, created, view_mode)
+            VALUES ($e, $h, 1, 1, $c, $v) ON CONFLICT (email) DO NOTHING RETURNING id
+            """, ("$e", email), ("$h", passwordHash), ("$c", Ts(now)), ("$v", viewMode)) is { } id ? GetParent(Convert.ToInt64(id), t) : null);
 
-    public void SetParentEmail(long id, string? email, Tx? tx = null) =>
-        With(tx, t => t.Exec("UPDATE users SET email = $e WHERE id = $id", ("$id", id), ("$e", email)));
+    public void DeleteParent(long id, Tx? tx = null) => With(tx, t => t.Exec("DELETE FROM users WHERE id = $id", ("$id", id)));
+
+    /// <summary>Also signs out its existing sessions, and ends its password reset links.</summary>
+    public void SetParentPassword(long id, string passwordHash, Tx? tx = null) =>
+        With(tx, t => t.Exec("""
+            UPDATE users SET password_hash = $h, password_version = password_version + 1 WHERE id = $id;
+            DELETE FROM password_resets WHERE user_id = $id;
+            """, ("$id", id), ("$h", passwordHash)));
+
+    /// <summary>False if another parent has that email.</summary>
+    public bool SetParentEmail(long id, string email, Tx? tx = null) =>
+        With(tx, t => t.Exec("UPDATE users SET email = $e WHERE id = $id AND NOT EXISTS (SELECT 1 FROM users WHERE email = $e AND id <> $id)",
+            ("$id", id), ("$e", email)) > 0);
+
+    /// <summary>A new link for the password reset or invitation email: the token goes in the link, only its hash is kept.</summary>
+    public string AddPasswordReset(long userId, DateTimeOffset now, TimeSpan valid, Tx? tx = null)
+    {
+        var token = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        With(tx, t => t.Exec("""
+            DELETE FROM password_resets WHERE expires < $c;
+            INSERT INTO password_resets (token_hash, user_id, created, expires) VALUES ($t, $u, $c, $x);
+            """, ("$t", TokenHash(token)), ("$u", userId), ("$c", Ts(now)), ("$x", Ts(now + valid))));
+        return token;
+    }
+
+    /// <summary>How many reset or invitation links the parent got since then.</summary>
+    public int CountPasswordResets(long userId, DateTimeOffset since, Tx? tx = null) => With(tx, t =>
+        Convert.ToInt32(t.Scalar("SELECT COUNT(*) FROM password_resets WHERE user_id = $u AND created >= $s", ("$u", userId), ("$s", Ts(since)))));
+
+    /// <summary>
+    /// Uses up the link: the parent it is for, while it is valid. Null for an unknown, used or expired link. Deleted in
+    /// the same statement, so that two uses at once cannot both get the parent.
+    /// </summary>
+    public ParentRow? UsePasswordReset(string? token, DateTimeOffset now, Tx? tx = null) => string.IsNullOrEmpty(token) ? null : With(tx, t =>
+        t.Scalar("DELETE FROM password_resets WHERE token_hash = $t AND expires > $n RETURNING user_id", ("$t", TokenHash(token)), ("$n", Ts(now))) is { } id
+            ? GetParent(Convert.ToInt64(id), t) : null);
+
+    static string TokenHash(string token) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 
     public void SetParentViewMode(long id, string viewMode, Tx? tx = null) =>
         With(tx, t => t.Exec("UPDATE users SET view_mode = $v WHERE id = $id", ("$id", id), ("$v", viewMode)));

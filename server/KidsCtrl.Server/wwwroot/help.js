@@ -111,9 +111,22 @@ const HELP = {
       "The parent account that signs in to this page.",
     ],
     points: [
-      "Username: the name you sign in with. It cannot be changed.",
-      "Email: browser notifications need it when KidsCtrl is closed, because the browsers' push services ask for a contact address. It must be an address at an internet domain. KidsCtrl sends nothing to it.",
+      "Email: you sign in with it, and password reset links go to it. To change it, type the new one, click Save email, and type your password. Browser notifications send it to the browsers' push services as a contact address, so it must be at an internet domain.",
       "Change password: type your current password, then the new one (at least 8 characters). You stay signed in here. Every other browser must sign in again.",
+      "Forgot your password: click Reset password on the sign-in page. If the server can't send email, the person who runs it sets a new one with kidsctrl-server set-password.",
+    ],
+  },
+
+  parents: {
+    title: "Parents",
+    more: "/account/forgot-password",
+    intro: [
+      "Everyone who can sign in to this page. Every parent can see and change everything, and each one gets the notifications.",
+    ],
+    points: [
+      "Invite: type the other parent's email and click Invite. KidsCtrl emails them a link to choose a password. The link works for 7 days. Send again sends a new link.",
+      "Remove: that parent can't sign in any more, and their browsers stop getting notifications. You can't remove yourself. Another parent can.",
+      "If the server can't send email, the person who runs it adds a parent with kidsctrl-server set-password --email <their email> --password <a password>.",
     ],
   },
 

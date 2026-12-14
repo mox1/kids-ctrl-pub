@@ -527,5 +527,20 @@ public sealed class Database
         """
         ALTER TABLE devices ADD COLUMN install_firefox_at TEXT;
         """,
+        // Parents sign in with their email: the username column becomes the email. An account without an email keeps its
+        // old username there (it cannot sign in any more; another parent can remove it). An empty password_hash: an
+        // invited parent who has not chosen a password yet. password_resets: the links in the password reset and
+        // invitation emails, by the SHA-256 of their token.
+        """
+        UPDATE users SET username = email WHERE email IS NOT NULL AND email <> '';
+        ALTER TABLE users DROP COLUMN email;
+        ALTER TABLE users RENAME COLUMN username TO email;
+        CREATE TABLE password_resets (
+            token_hash TEXT PRIMARY KEY,
+            user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created    TEXT NOT NULL,
+            expires    TEXT NOT NULL
+        );
+        """,
     ];
 }

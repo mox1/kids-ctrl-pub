@@ -112,7 +112,7 @@ const state = {
   clockOffset: 0,       // server time minus this browser's time, in ms
   tzFixAsked: {},       // PC id -> when the parent pressed "Fix time zone!", until the PC reports the new zone
   sync: false,          // this family keeps one set of rules, websites and downtime for all its PCs (under House rules)
-  username: "",         // the parent who is signed in
+  email: "",            // the parent who is signed in
   viewMode: "advanced", // the signed-in parent's view of the page: "simple" or "advanced" (saved with the account)
   address: null,        // the current view's address ("" = All PCs), null before the first view
   report: { deviceId: null, userSid: null, period: "day", end: null }, // the screen-time report being looked at
@@ -241,21 +241,23 @@ async function renderLogin() {
   try { session = await GET("session"); } catch { /* the form still works */ }
   if (!v.alive()) return;
   if (session.firstRun) return renderFirstRun(session);
-  const user = el("input", { placeholder: "Username", autocomplete: "username", autocapitalize: "none", spellcheck: "false" });
+  const user = el("input", { type: "email", placeholder: "you@example.com", autocomplete: "username", autocapitalize: "none", spellcheck: "false" });
   const pw = el("input", { type: "password", placeholder: "Password", autocomplete: "current-password" });
   const msg = el("div", { class: "small msg-error" });
   const btn = el("button", { class: "primary", text: "Sign in" });
   const form = el("form", { class: "card login" },
     el("h2", {}, el("img", { class: "title-art", src: "kidsctrl-title.webp", alt: "KidsCtrl" })),
-    el("label", { class: "field" }, el("span", { text: "Username" }), user),
+    el("label", { class: "field" }, el("span", { text: "Email" }), user),
     el("label", { class: "field" }, el("span", { text: "Password" }), pw),
     msg, btn,
-    el("div", { class: "small muted mt" }, "Forgot the password? On the server run: kidsctrl-server set-password. ", helpLink("/account/forgot-password", "Help")),
+    session.resetByEmail
+      ? el("div", { class: "small mt" }, el("a", { href: "#", onclick: (e) => { e.preventDefault(); renderResetRequest(user.value.trim()); } }, "Reset password"))
+      : el("div", { class: "small muted mt" }, "Forgot the password? On the server run: kidsctrl-server set-password --email <your email>. ", helpLink("/account/forgot-password", "Help")),
     el("div", { class: "small muted", text: "Server " + (session.serverVersion || "") + (session.selfSigned ? " · its own certificate" : "") }),
   );
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); btn.disabled = true; msg.textContent = "";
-    try { await api("POST", "login", { username: user.value.trim(), password: pw.value }); sessionStorage.removeItem(ONB_MIN); start(); }
+    try { await api("POST", "login", { email: user.value.trim(), password: pw.value }); sessionStorage.removeItem(ONB_MIN); start(); }
     catch (err) { msg.textContent = err.message; btn.disabled = false; }
   });
   show(el("div", { class: "center" }, form));
@@ -266,8 +268,7 @@ async function renderLogin() {
 // code). The server refuses as soon as an account exists, so a second visitor just gets the sign-in form.
 function renderFirstRun(session) {
   beginView("first-run");
-  const user = el("input", { autocomplete: "username", autocapitalize: "none", spellcheck: "false", placeholder: "e.g. mum" });
-  const email = el("input", { type: "email", autocomplete: "email", placeholder: "you@example.com" });
+  const email = el("input", { type: "email", autocomplete: "username", autocapitalize: "none", spellcheck: "false", placeholder: "you@example.com" });
   const pw = el("input", { type: "password", autocomplete: "new-password" });
   const pw2 = el("input", { type: "password", autocomplete: "new-password" });
   const msg = el("div", { class: "small msg-error" });
@@ -276,8 +277,7 @@ function renderFirstRun(session) {
     el("img", { class: "title-art", src: "kidsctrl-title.webp", alt: "" }),
     el("h2", { text: "Welcome to KidsCtrl" }),
     el("p", { text: "Create the parent account you'll use to sign in here." }),
-    el("label", { class: "field" }, el("span", { text: "Username" }), user),
-    el("label", { class: "field" }, el("span", { text: "Email (optional)" }), email),
+    el("label", { class: "field" }, el("span", { text: "Your email (you sign in with it)" }), email),
     el("label", { class: "field" }, el("span", { text: "Password (at least 8 characters)" }), pw),
     el("label", { class: "field" }, el("span", { text: "Password again" }), pw2),
     msg, btn,
@@ -286,14 +286,65 @@ function renderFirstRun(session) {
     e.preventDefault(); msg.textContent = "";
     if (pw.value !== pw2.value) { msg.textContent = "The two passwords don't match."; return; }
     btn.disabled = true;
-    try { await api("POST", "setup", { username: user.value.trim(), email: email.value.trim(), password: pw.value }); start(); }
+    try { await api("POST", "setup", { email: email.value.trim(), password: pw.value }); start(); }
     catch (err) {
       msg.textContent = err.message; btn.disabled = false;
       if (err.status === 409) setTimeout(renderLogin, 1500);   // someone was faster: sign in instead
     }
   });
   show(el("div", { class: "center" }, form));
-  user.focus();
+  email.focus();
+}
+
+// The sign-in page's Reset password: the server emails a link, if a parent has that email. The answer is the same either way.
+function renderResetRequest(typed) {
+  beginView("reset");
+  const email = el("input", { type: "email", autocomplete: "username", autocapitalize: "none", spellcheck: "false", placeholder: "you@example.com", value: typed || "" });
+  const msg = el("div", { class: "small msg-error" });
+  const btn = el("button", { class: "primary", text: "Email me a link" });
+  const back = el("div", { class: "small mt" }, el("a", { href: "#", onclick: (e) => { e.preventDefault(); renderLogin(); } }, "Back to sign in"));
+  const form = el("form", { class: "card login" },
+    el("h2", { text: "Reset your password" }),
+    el("p", { class: "small muted", text: "Type the email you sign in with. We email you a link to choose a new password." }),
+    el("label", { class: "field" }, el("span", { text: "Email" }), email),
+    msg, btn, back);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); msg.textContent = ""; btn.disabled = true;
+    try {
+      await api("POST", "password-reset", { email: email.value.trim() });
+      form.replaceChildren(el("h2", { text: "Check your email" }),
+        el("p", { text: "If a parent signs in here with " + email.value.trim() + ", we sent a link to it. The link works for one hour." }),
+        el("p", { class: "small muted", text: "No email? Look in your spam folder. You can ask for a new link in 10 minutes." }), back);
+    } catch (err) { msg.textContent = err.message; btn.disabled = false; }
+  });
+  show(el("div", { class: "center" }, form));
+  email.focus();
+}
+
+// The form that a link in a password reset or invitation email opens (#reset=<token> or #invite=<token>).
+function renderNewPassword(kind, token) {
+  beginView("reset");
+  const pw = el("input", { type: "password", autocomplete: "new-password" });
+  const pw2 = el("input", { type: "password", autocomplete: "new-password" });
+  const msg = el("div", { class: "small msg-error" });
+  const btn = el("button", { class: "primary", text: kind === "invite" ? "Choose password" : "Set new password" });
+  const form = el("form", { class: "card login" },
+    el("img", { class: "title-art", src: "kidsctrl-title.webp", alt: "KidsCtrl" }),
+    el("h2", { text: kind === "invite" ? "Welcome to KidsCtrl" : "Choose a new password" }),
+    kind === "invite" ? el("p", { class: "small muted", text: "Choose the password you will sign in with. Your email is your sign-in name." }) : null,
+    el("label", { class: "field" }, el("span", { text: "Password (at least 8 characters)" }), pw),
+    el("label", { class: "field" }, el("span", { text: "Password again" }), pw2),
+    msg, btn,
+    el("div", { class: "small mt" }, el("a", { href: "#", onclick: (e) => { e.preventDefault(); renderLogin(); } }, "Back to sign in")));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); msg.textContent = "";
+    if (pw.value !== pw2.value) { msg.textContent = "The two passwords don't match."; return; }
+    btn.disabled = true;
+    try { await api("POST", "password-reset/confirm", { token, password: pw.value }); start(); }
+    catch (err) { msg.textContent = err.message; btn.disabled = false; }
+  });
+  show(el("div", { class: "center" }, form));
+  pw.focus();
 }
 
 // ---- shell ----------------------------------------------------------------------
@@ -304,7 +355,7 @@ async function start() {
   let session = {};
   try { session = await GET("session"); } catch { /* go to the PC list */ }
   state.sync = !!session.synced;
-  state.username = session.username || "";
+  state.email = session.email || "";
   startStatusPoll();   // after the session: the status bar shows who is signed in
   state.viewMode = session.viewMode === "simple" ? "simple" : "advanced";
   applyView();
@@ -614,7 +665,7 @@ async function renderSimpleSettings() {
   show(el("div", { class: "simple-settings" },
     el("div", { class: "pagehead" }, el("h2", { text: "Settings" }),
       el("div", { class: "row" }, el("a", { href: "#/help", class: "small" }, "Help"),
-        el("span", { class: "small muted", text: "Signed in as " + state.username }), el("button", { id: "logoutBtn", class: "small", onclick: signOut }, "Sign out"))),
+        el("span", { class: "small muted", text: "Signed in as " + state.email }), el("button", { id: "logoutBtn", class: "small", onclick: signOut }, "Sign out"))),
     firefoxCard(devices),
     simplePcsCard(devices),
     card("Notifications"),
@@ -622,6 +673,7 @@ async function renderSimpleSettings() {
     ai.querySelector("#aiSettings"),
     server.querySelector("#cloudflare"),
     card("Your account"),
+    card("Parents"),
     el("details", { class: "card more-settings" }, el("summary", {}, el("strong", { text: "More settings" }),
       el("span", { class: "small muted", text: " · server name, time zone, downloads, server log" })),
       card("This server's name"), card("Family time zone"), card("Your PCs' settings"),
@@ -844,7 +896,7 @@ const ONB_TOUR = [
   ["navSettings", "Settings", "Your PCs, notifications, AI and the other settings of this server."],
   ["viewbar", "View", "Simple shows the basics. Advanced shows every detail. You can switch any time."],
 ];
-const ONB_VIEWS = ["login", "first-run", "onboarding"];   // pages without the panel: signing in, and the welcome wizard
+const ONB_VIEWS = ["login", "first-run", "reset", "onboarding"];   // pages without the panel: signing in, and the welcome wizard
 
 let onbQueued = false;
 function queueOnb() {
@@ -1096,7 +1148,7 @@ async function renderOnboarding() {
   };
   const draw = () => {
     clear(card);
-    card.append(el("h2", { text: "Welcome, " + s.username }),
+    card.append(el("h2", { text: "Set up KidsCtrl" }),
       el("div", { class: "steps" }, ...["1 · Time zone", "2 · Server name", "3 · Your PCs' settings", "4 · Your first PC"].map((t, i) => el("span", { class: i === step ? "active" : "", text: t }))));
     if (step === 0) {
       const mine = browserZone();
@@ -1173,7 +1225,7 @@ async function renderSettings(part) {
   const head = el("div", { class: "pagehead" }, el("h2", { text: "Settings" }),
     el("div", { class: "row" },
       el("a", { href: "#/help", class: "small" }, "Help"),   // on a phone, the way to Help: its tab bar has no room
-      state.username ? el("span", { class: "small muted", text: "Signed in as " + state.username }) : null,
+      state.email ? el("span", { class: "small muted", text: "Signed in as " + state.email }) : null,
       el("button", { id: "logoutBtn", class: "small", onclick: signOut }, "Sign out")));
   if (fresh) show(el("div", {}, head, loadingCard()));
   const server = el("div"), ai = el("div"), log = el("div");
@@ -1185,7 +1237,7 @@ async function renderSettings(part) {
   const card = (title) => cards.find((c) => (c.querySelector("h3")?.textContent || "").startsWith(title));
   // The certificate and Cloudflare cards fill in after their own requests: found by id.
   const jumps = [["Server", cards[0]], ["HTTPS certificate", body.querySelector("#certificate")], ["Website categories", body.querySelector("#cloudflare")],
-    ["Your account", card("Your account")], ["Notifications", card("Notifications")], ["Downloads", card("Downloads")],
+    ["Your account", card("Your account")], ["Parents", card("Parents")], ["Notifications", card("Notifications")], ["Downloads", card("Downloads")],
     ["AI", body.querySelector("#aiSettings")], ["Server log", card("Server log")], ["About", about]].filter(([, c]) => c);
   show(el("div", { class: "settings-page" }, head,
     firefoxCard(devices),
@@ -1287,7 +1339,7 @@ async function serverTab(body, { simple } = {}) {
   try { s = await GET("server-settings"); } catch (e) { body.append(el("div", { class: "card muted", text: e.message })); return; }
   const host = el("input", { placeholder: "e.g. kidsctrl.home", value: s.hostname || "", autocapitalize: "none", spellcheck: "false" });
   const zone = zoneSelect(s.timeZone);
-  const email = el("input", { type: "email", id: "accountEmail", value: s.email || "", placeholder: "you@example.com" });
+  const email = el("input", { type: "email", id: "accountEmail", value: s.email, autocomplete: "username" });
   const save = async (patch, done) => {
     try { await api("PATCH", "server-settings", patch); toast(done); refreshStatus(); redrawSettings(); }
     catch (e) { toast(e.message); }
@@ -1311,11 +1363,11 @@ async function serverTab(body, { simple } = {}) {
     simple ? null : certificateCard(),
     cloudflareCard(),
     el("div", { class: "card" }, cardTitle("Your account", "account"),
-      kv("Username", s.username),
-      el("label", { class: "field mt" }, el("span", { text: "Email (needed for notifications when KidsCtrl is closed; nothing is sent to it)" }), email),
+      el("label", { class: "field" }, el("span", { text: "Email (you sign in with it)" }), email),
       el("div", { class: "row" },
-        el("button", { onclick: async () => { try { await api("PATCH", "account", { email: email.value.trim() }); toast("Saved"); redrawSettings(); } catch (e) { toast(e.message); } } }, "Save email"),
+        el("button", { onclick: () => emailDialog(email.value.trim()) }, "Save email"),
         el("button", { onclick: passwordDialog }, "Change password…"))),
+    await parentsCard(),
     notificationsCard(s, simple),
     downloadsCard(s),
     simple ? null : autoUpdateCard(s),
@@ -1801,6 +1853,45 @@ function autoUpdateCard(s) {
     s.autoUpdate && s.autoUpdateProblem ? el("div", { class: "warnbox", text: s.autoUpdateProblem + " PCs are not updated." }) : null);
 }
 
+// Saving a new sign-in email asks for the password: password resets go to that email.
+function emailDialog(email) {
+  const pw = el("input", { type: "password", autocomplete: "current-password" });
+  const msg = el("div", { class: "small msg-error" });
+  const close = modal("Sign in with " + email,
+    el("p", { class: "small muted", text: "From now on you sign in with this email, and password reset links go to it." }),
+    el("label", { class: "field" }, el("span", { text: "Your password" }), pw),
+    msg,
+    el("div", { class: "row mt" },
+      el("button", { class: "primary", onclick: async () => {
+        msg.textContent = "";
+        try { await api("PATCH", "account", { email, password: pw.value }); close(); state.email = email; toast("Saved"); refreshStatus(); redrawSettings(); }
+        catch (e) { msg.textContent = e.message; }
+      } }, "Save email"),
+      el("button", { onclick: () => close() }, "Cancel")));
+}
+
+// Settings › Parents: every parent who can sign in here (all of them can change everything), invite one, remove one.
+async function parentsCard() {
+  let p;
+  try { p = await GET("parents"); } catch (e) { return el("div", { class: "card muted", text: e.message }); }
+  const email = el("input", { type: "email", autocapitalize: "none", spellcheck: "false", placeholder: "another.parent@example.com" });
+  const invite = async (address) => {
+    try { await api("POST", "parents", { email: address }); toast("Invitation sent to " + address); redrawSettings(); }
+    catch (e) { toast(e.message); }
+  };
+  const remove = (x) => confirmDialog("Remove " + x.email + "?", x.email + " can't sign in here any more. Their notifications and browsers are removed too.",
+    "Remove", async () => { try { await api("DELETE", "parents/" + x.id); toast("Removed " + x.email); redrawSettings(); } catch (e) { toast(e.message); } }, { danger: true });
+  return el("div", { class: "card" }, cardTitle("Parents", "parents"),
+    ...p.parents.map((x) => el("div", { class: "approw" },
+      el("span", { class: "grow" }, el("b", { text: x.email }), el("br"),
+        el("span", { class: "small muted", text: x.me ? "You" : x.invited ? "Invited, has not chosen a password yet" : "Since " + new Date(x.created).toLocaleDateString() })),
+      x.invited && p.canInvite ? el("button", { class: "small", onclick: () => invite(x.email) }, "Send again") : null,
+      x.me ? null : el("button", { class: "small", onclick: () => remove(x) }, "Remove…"))),
+    p.canInvite
+      ? el("div", { class: "row mt" }, email, el("button", { class: "primary", onclick: () => email.value.trim() && invite(email.value.trim()) }, "Invite"))
+      : el("p", { class: "small muted", text: "This server can't send email, so it can't invite. On the server, run: kidsctrl-server set-password --email <their email> --password <a password>" }));
+}
+
 function passwordDialog() {
   const cur = el("input", { type: "password", autocomplete: "current-password" });
   const pw = el("input", { type: "password", autocomplete: "new-password" });
@@ -1861,7 +1952,7 @@ async function refreshStatus() {
       el("span", { class: "railpc-name" }, pc.name, el("small", { text: pc.online ? "Online" : "Offline" }))));
   markRailPc();
   const user = $("sbUser"); clear(user);
-  user.append("Signed in as " + state.username + " · ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); signOut(); } }, "Sign out"));
+  user.append("Signed in as " + state.email + " · ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); signOut(); } }, "Sign out"));
   $("rulesReview").classList.toggle("hidden", !s.problems.some((p) => p.page === "house/rules"));   // kept blocks to review
   if (state.onb && state.onb.show) refreshOnb();
   const box = $("sbProblems"); clear(box);
@@ -5530,7 +5621,7 @@ function denyRequest(r, onDone = () => {}) {
 
 // ---- boot ------------------------------------------------------------------------
 // Back and Forward (and an address typed or pasted while signed in) draw the view the address names.
-const signedIn = () => state.view && !["login", "first-run"].includes(state.view);
+const signedIn = () => state.view && !["login", "first-run", "reset"].includes(state.view);
 function addressChanged() { if (signedIn() && sameAddress(location.hash) !== state.address) route(); }
 window.addEventListener("popstate", addressChanged);
 window.addEventListener("hashchange", addressChanged);
@@ -5547,6 +5638,9 @@ $("viewSimple").addEventListener("click", () => setView("simple"));
 $("viewAdvanced").addEventListener("click", () => setView("advanced"));
 
 (async function () {
+  // A link from a password reset or invitation email: the token leaves the address bar and the history at once.
+  const link = /^#(reset|invite)=([\w-]+)$/.exec(location.hash);
+  if (link) { history.replaceState(null, "", location.pathname); return renderNewPassword(link[1], link[2]); }
   try {
     const session = await GET("session");
     if (session.loggedIn) start(); else renderLogin();

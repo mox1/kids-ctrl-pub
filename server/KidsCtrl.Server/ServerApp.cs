@@ -98,6 +98,7 @@ public static class ServerApp
         s.AddHostedService(sp => sp.GetRequiredService<SiteClassifier>());
         s.AddHostedService<Maintenance>();
         s.AddSingleton<Diagnostics>();
+        s.AddSingleton<Mail>();
         s.AddSingleton<AutoUpdate>();
         s.AddHostedService(sp => sp.GetRequiredService<AutoUpdate>());
         s.ConfigureHttpJsonOptions(j => KcJson.Configure(j.SerializerOptions));
@@ -165,6 +166,9 @@ public static class ServerApp
             static string Ip(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             r.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(Ip(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) }));
+            // Reset password: each one can email a parent (Mail also limits each parent, from any address).
+            r.AddPolicy("reset", ctx => RateLimitPartition.GetFixedWindowLimiter(Ip(ctx),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = Mail.ResetsPerWindow, Window = Mail.ResetWindow }));
             r.AddPolicy("enroll", ctx => RateLimitPartition.GetFixedWindowLimiter(Ip(ctx),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(10) }));
             // Every click on AI-Chat uses a code, and a family behind a proxy shares an address.

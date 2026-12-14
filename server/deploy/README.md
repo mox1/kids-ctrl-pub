@@ -34,7 +34,8 @@ docker compose logs kidsctrl               # "KidsCtrl server @VERSION@", the ce
   folder's name, so a later package unpacked elsewhere finds the same data.
 - Update: unpack the new package, copy your `.env` (and `certs/`) into it, `docker compose up -d --build`. When the server starts,
   it brings the database up to date. The PCs continue to enforce their rules meanwhile.
-- A forgotten password: `docker exec -it kidsctrl /opt/kidsctrl/kidsctrl-server set-password`
+- A forgotten password: Reset password on the sign-in page (with email, below), or
+  `docker exec -it kidsctrl /opt/kidsctrl/kidsctrl-server set-password --email <your email>`
 - An empty server again (every PC must then be paired again): `docker compose down -v`
 - Without a tunnel (home network only): see the comments in `docker-compose.yml`.
 - Only the files: copy `kidsctrl-server`, `libe_sqlite3.so` and `downloads/` into any `runtime-deps:10.0` container and
@@ -56,7 +57,7 @@ its own. Then it prints the page's address (`https://<this machine>:8443/`).
 - Options (`--cert`, `--key`, `--proxy`, the port): the `ExecStart=` line in
   `/etc/systemd/system/kidsctrl-server.service`, then `sudo systemctl daemon-reload && sudo systemctl restart kidsctrl-server`.
 - Update: run `sudo ./install.sh` from the new package. Your service file stays.
-- A forgotten password: `sudo KIDSCTRL_DATA=/var/lib/kidsctrl /opt/kidsctrl/kidsctrl-server set-password`
+- A forgotten password: `sudo KIDSCTRL_DATA=/var/lib/kidsctrl /opt/kidsctrl/kidsctrl-server set-password --email <your email>`
 - Remove: `sudo /opt/kidsctrl/install.sh --uninstall` (the data stays).
 
 ## 3. On Windows 11, as a Windows service
@@ -71,7 +72,7 @@ Firewall, and prints the page's address (`https://<this computer>:8443/`).
 - Data: `C:\ProgramData\KidsCtrl Server`. Log: `logs\server.log` in there.
 - Update: run `install.bat` from the new package.
 - A forgotten password, from an administrator terminal:
-  `"C:\Program Files\KidsCtrl Server\kidsctrl-server.exe" set-password --data "C:\ProgramData\KidsCtrl Server"`
+  `"C:\Program Files\KidsCtrl Server\kidsctrl-server.exe" set-password --email <your email> --data "C:\ProgramData\KidsCtrl Server"`
 - Remove: `uninstall.bat` (the data stays).
 - The programs have no code signature yet. If **Smart App Control** is on, Windows refuses to run them.
 - Just to try it, without installing: `kidsctrl-server.exe run` in a terminal (data in `%LOCALAPPDATA%\kidsctrl`).
@@ -111,8 +112,9 @@ Code Lab server every 5 minutes. Settings › AI on the parent page shows Code L
 ```
 kidsctrl-server [run] [--data <dir>] [--port <n>] [--cert <file> --key <file>] [--proxy <network>]
                 [--downloads <dir>] [--log <file>] [--code-lab <url>]
-                [--use-hash-to-enrich-pgrm-data <true|false>]
-kidsctrl-server set-password [--user <name>] [--data <dir>]
+                [--use-hash-to-enrich-pgrm-data <true|false>] [--diag-api-key <key>]
+                [--zoho-api-key <token>] [--public-url <url>]
+kidsctrl-server set-password --email <address> [--password <password>] [--data <dir>]
 kidsctrl-server fingerprint [--data <dir>]
 kidsctrl-server --version | --help
 ```
@@ -130,8 +132,23 @@ environment:
 ```
 
 The variables are `KIDSCTRL_DATA`, `KIDSCTRL_PORT`, `KIDSCTRL_CERT`, `KIDSCTRL_KEY`, `KIDSCTRL_DOWNLOADS`,
-`KIDSCTRL_PROXY`, `KIDSCTRL_LOG`, `KIDSCTRL_CODE_LAB`, `KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA` and
-`KIDSCTRL_DIAG_API_KEY`. The `set-password` option `--user` has no variable.
+`KIDSCTRL_PROXY`, `KIDSCTRL_LOG`, `KIDSCTRL_CODE_LAB`, `KIDSCTRL_USE_HASH_TO_ENRICH_PGRM_DATA`,
+`KIDSCTRL_DIAG_API_KEY`, `KIDSCTRL_ZOHO_API_KEY` and `KIDSCTRL_PUBLIC_URL`. The `set-password` options `--email` and
+`--password` have no variable.
+
+`set-password` sets the password of the parent with that email, and signs that parent out everywhere. If no parent
+has the email, it creates one. A new server then skips its first-run page. Without `--password`, it asks for the
+password twice, or reads it from a pipe. If the server can send email, it emails the parent a link to choose a
+password instead. Other accounts on the host can see `--password` while the command runs.
+
+## Email
+
+With `--zoho-api-key` (a ZeptoMail Send Mail token) and `--public-url` (the address that parents open), the server
+emails parents through ZeptoMail: Reset password links from the sign-in page (valid 1 hour), invitations from
+Settings › Parents (valid 7 days), and a note after each password change. It sends from `noreply@kidsctrl.com` with
+KidsCtrl's own templates, so the ZeptoMail account must have that domain and the templates `password-reset`,
+`parent-invite` and `password-changed`. Without both options, the log shows `Email     : off`, and a parent sets a
+forgotten password with `set-password`.
 
 `--use-hash-to-enrich-pgrm-data true` makes the PCs read each program file to send its SHA-1 hash to the server. This
 happens only while "Use AI to categorize programs" is on, and the AI then gets the hash too. The default is `false`:
